@@ -47,7 +47,7 @@ router.get('/overview', requirePermission('finance.view'), async (req, res) => {
             SUM(CASE WHEN f.direction > 0 THEN f.amount ELSE 0 END) AS money_in,
             SUM(CASE WHEN f.direction < 0 THEN f.amount ELSE 0 END) AS money_out
      FROM (${MONEY_FLOW_SQL}) f WHERE ${IN_RANGE} AND ${TRADING}
-     GROUP BY f.method ORDER BY money_in + money_out DESC`,
+     GROUP BY f.method ORDER BY SUM(CASE WHEN f.direction <> 0 THEN f.amount ELSE 0 END) DESC`,
     range,
   );
   const [expensesByCategory] = await pool.query(
