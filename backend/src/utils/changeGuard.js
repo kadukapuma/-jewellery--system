@@ -1,10 +1,21 @@
-import { pool } from '../config/db.js';
+import { isReportingDb, pool } from '../config/db.js';
 import { HttpError, parseId } from './httpError.js';
 import { writeAudit } from './audit.js';
 import { getSetting } from './settings.js';
 
 // Route handlers that can be replayed when Admin approves a request, keyed like 'customers.update'.
 const handlers = new Map();
+
+// Registers a plain route handler (create, cancel...) so it can be run again from code,
+// e.g. by the reporting database's one-click delete and full edit. Returns the handler unchanged.
+export function registered(routeKey, handler) {
+  handlers.set(routeKey, handler);
+  return handler;
+}
+
+export function getHandler(routeKey) {
+  return handlers.get(routeKey);
+}
 
 const LABEL_FIELDS = ['invoice_no', 'receipt_no', 'payment_no', 'purchase_no', 'job_no', 'expense_no', 'entry_no', 'item_code', 'name'];
 
@@ -36,7 +47,8 @@ function changeReason(req) {
 export function adminApproval(routeKey, { table, action, check }, handler) {
   handlers.set(routeKey, handler);
   return async (req, res) => {
-    if (req.user.is_super_admin || !(await adminOnlyChanges())) return handler(req, res);
+    // Reporting users change their own copy directly (no Admin approval).
+    if (req.user.is_super_admin || isReportingDb() || !(await adminOnlyChanges())) return handler(req, res);
 
     const id = parseId(req.params.id);
     const [[row]] = await pool.query(`SELECT * FROM ${table} WHERE id = ?`, [id]);

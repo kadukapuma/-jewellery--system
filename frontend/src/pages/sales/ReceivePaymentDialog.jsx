@@ -6,7 +6,7 @@ import {
 import Dialog from '../../components/Dialog';
 import FormSection from '../../components/FormSection';
 import TextField from '../../components/TextField';
-import api, { errorMessage, fieldErrors } from '../../api/client';
+import api, { errorMessage, fieldErrors, reportingSave } from '../../api/client';
 import { useNotify } from '../../components/Notify';
 import { formatDate, formatMoney } from '../../utils/format';
 import { PAYMENT_METHODS, todayYmd } from '../../utils/payments';
@@ -17,13 +17,19 @@ import BankAccountPicker from '../../components/BankAccountPicker';
 import { needsBankAccount, refreshBankAccounts } from '../../utils/bankAccounts';
 
 // Money from a customer for credit bills / instalments. Settles the chosen bill first, then the oldest.
-export default function ReceivePaymentDialog({ customer: initialCustomer, sale, onClose, onSaved }) {
+// editing: a receipt to change completely (reporting database only).
+export default function ReceivePaymentDialog({ customer: initialCustomer, sale, editing, onClose, onSaved }) {
   const notify = useNotify();
-  const [customer, setCustomer] = useState(initialCustomer || (sale ? { id: sale.customer_id, name: sale.customer_name, balance: null } : null));
+  const [customer, setCustomer] = useState(initialCustomer
+    || (editing ? { id: editing.customer_id, name: editing.customer_name, balance: null } : null)
+    || (sale ? { id: sale.customer_id, name: sale.customer_name, balance: null } : null));
   const [openBills, setOpenBills] = useState([]);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => (editing ? {
+    payment_date: String(editing.payment_date).slice(0, 10), amount: editing.amount, method: editing.method, bank_account_id: editing.bank_account_id || '',
+    reference_no: editing.reference_no || '', cheque_date: editing.cheque_date ? String(editing.cheque_date).slice(0, 10) : '', notes: editing.notes || '',
+  } : {
     payment_date: todayYmd(), amount: sale ? sale.balance : '', method: 'cash', bank_account_id: '', reference_no: '', cheque_date: '', notes: '',
-  });
+  }));
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,13 +74,16 @@ export default function ReceivePaymentDialog({ customer: initialCustomer, sale, 
     if (Object.keys(e).length) { if (e.customer) setError(e.customer); return; }
     setBusy(true);
     try {
-      const res = await api.post('/customer-payments', {
+      const send = (body) => (editing
+        ? reportingSave('customer_payment', editing.id, { ...body, sale_id: editing.sale_id ?? null, date: form.payment_date })
+        : api.post('/customer-payments', body));
+      const res = await send({
         ...form, customer_id: customer.id, amount: Number(form.amount),
         cheque_date: form.method === 'cheque' ? form.cheque_date : null, sale_id: sale?.id ?? null,
         bank_account_id: needsBankAccount(form.method) ? form.bank_account_id : null,
       });
       refreshBankAccounts();
-      notify(`Receipt ${res.data.receipt_no} saved`);
+      notify(`Receipt ${editing ? editing.receipt_no : res.data.receipt_no} saved`);
       onSaved(res.data);
     } catch (err) {
       setErrors(fieldErrors(err));
@@ -93,7 +102,7 @@ export default function ReceivePaymentDialog({ customer: initialCustomer, sale, 
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
-        Receive payment
+        {editing ? `Edit ${editing.receipt_no}` : 'Receive payment'}
         {sale && <Typography variant="body2" color="text.secondary">For {sale.invoice_no} · balance {formatMoney(sale.balance)}</Typography>}
       </DialogTitle>
       <DialogContent>

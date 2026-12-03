@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
+import { registered } from '../../utils/changeGuard.js';
 import { PAYMENT_METHODS, dateSchema, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, runCancel, sendCancel } from '../../utils/cancelEffects.js';
@@ -80,7 +81,7 @@ router.get('/:id', requirePermission('supplier_payments.view'), async (req, res)
   res.json(await findPayment(pool, parseId(req.params.id)));
 });
 
-router.post('/', requirePermission('supplier_payments.create'), async (req, res) => {
+router.post('/', requirePermission('supplier_payments.create'), registered('supplier_payments.create', async (req, res) => {
   const data = createSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     await assertDayOpen(conn, data.payment_date);
@@ -102,10 +103,10 @@ router.post('/', requirePermission('supplier_payments.create'), async (req, res)
     return result.insertId;
   });
   res.status(201).json(await findPayment(pool, id));
-});
+}));
 
 // Cancelling un-settles the purchases it paid; the record stays for the history.
-router.post('/:id/cancel', requirePermission('supplier_payments.cancel'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('supplier_payments.cancel'), registered('supplier_payments.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'supplier_payments', recordId: id }, async (conn, fx) => {
@@ -129,7 +130,7 @@ router.post('/:id/cancel', requirePermission('supplier_payments.cancel'), async 
     });
   });
   await sendCancel(res, outcome, () => findPayment(pool, id));
-});
+}));
 
 cancelledRecordRoutes(router, {
   table: 'supplier_payments',

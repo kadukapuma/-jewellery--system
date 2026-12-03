@@ -29,7 +29,10 @@ function StatusChip({ user }) {
 }
 
 export default function UsersPage() {
-  const { user: me, can } = useAuth();
+  const { user: me, can: canDo } = useAuth();
+  // Reporting system: the real users are shown, but cannot be changed from here.
+  const viewOnly = !!me?.use_reporting_db;
+  const can = (...codes) => !viewOnly && canDo(...codes);
   const notify = useNotify();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -62,7 +65,7 @@ export default function UsersPage() {
 
   // Only an Admin can manage Admin users (the server enforces this too).
   // Changing users is Admin only (Danger Zone rule); others can still view and add.
-  const canManage = () => me.is_super_admin;
+  const canManage = () => !viewOnly && me.is_super_admin;
 
   const unlock = async (u) => {
     try {
@@ -88,7 +91,7 @@ export default function UsersPage() {
     }
   };
 
-  const { pageRows, pager } = usePagedRows(filtered);
+  const { pageRows, pager, startIndex } = usePagedRows(filtered);
 
   return (
     <>
@@ -115,6 +118,7 @@ export default function UsersPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Name</TableCell>
                 <TableCell>Username</TableCell>
                 <TableCell>Role</TableCell>
@@ -124,14 +128,18 @@ export default function UsersPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {pageRows.map((u) => (
+              {pageRows.map((u, i) => (
                 <TableRow key={u.id} hover>
+                  <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{u.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{[u.phone, u.email].filter(Boolean).join(' · ')}</Typography>
                   </TableCell>
                   <TableCell>{u.username}</TableCell>
-                  <TableCell>{u.role_name}</TableCell>
+                  <TableCell>
+                    {u.role_name}
+                    {u.use_reporting_db && <Chip size="small" color="secondary" variant="outlined" label="Reporting DB" sx={{ ml: 1 }} />}
+                  </TableCell>
                   <TableCell><StatusChip user={u} /></TableCell>
                   <TableCell>{formatDateTime(u.last_login_at)}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
@@ -156,7 +164,7 @@ export default function UsersPage() {
                 </TableRow>
               ))}
               {!loading && !filtered.length && (
-                <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No users found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>No users found</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

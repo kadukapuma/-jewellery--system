@@ -11,7 +11,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { formatDate, formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { OLD_GOLD_MODES, OLD_GOLD_USAGE } from './OldGoldPage';
-import { CancelOldGoldDialog } from './OldGoldDialog';
+import { CancelOldGoldDialog, OldGoldDialog } from './OldGoldDialog';
+import { ReportingActions } from '../../components/RecordActions';
 
 const PRINT_CSS = `
   @media print {
@@ -38,11 +39,13 @@ function Line({ label, value, strong }) {
 export default function OldGoldSlipPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const onReportingDb = !!user?.use_reporting_db;
   const [receipt, setReceipt] = useState(null);
   const [shop, setShop] = useState({});
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [editing, setEditing] = useState(false); // reporting database: full edit
 
   const load = useCallback(async () => {
     try {
@@ -75,7 +78,12 @@ export default function OldGoldSlipPage() {
         {!cancelled && receipt.usage !== 'paid_out' && (
           <Chip label={OLD_GOLD_USAGE[receipt.usage].label} color={OLD_GOLD_USAGE[receipt.usage].color} variant={receipt.usage === 'used' ? 'filled' : 'outlined'} />
         )}
-        {!cancelled && can('old_gold.cancel') && (
+        {onReportingDb && (
+          <ReportingActions record={receipt} label={receipt.receipt_no} type="old_gold" button
+            onEdit={receipt.mode === 'exchange' ? undefined : () => setEditing(true)}
+            onDone={() => navigate('/old-gold', { replace: true })} />
+        )}
+        {!cancelled && !onReportingDb && can('old_gold.cancel') && (
           <Button color="error" startIcon={<CancelIcon />} onClick={() => setCancelling(true)}>Cancel</Button>
         )}
         <Button variant="contained" startIcon={<PrintIcon />} onClick={() => window.print()}>Print</Button>
@@ -166,6 +174,7 @@ export default function OldGoldSlipPage() {
         </Box>
       </Box>
 
+      {editing && <OldGoldDialog editing={receipt} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
       {cancelling && <CancelOldGoldDialog receipt={receipt} onClose={() => setCancelling(false)} onDone={() => { setCancelling(false); load(); }} />}
     </>
   );

@@ -53,7 +53,7 @@ export default function CategoriesPage() {
     }
   };
 
-  const { pageRows, pager } = usePagedRows(categories);
+  const { pageRows, pager, startIndex } = usePagedRows(categories);
 
   return (
     <>
@@ -70,6 +70,7 @@ export default function CategoriesPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Category</TableCell>
                 <TableCell>Type</TableCell>
                 <TableCell align="right">In stock (pcs)</TableCell>
@@ -79,8 +80,9 @@ export default function CategoriesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {pageRows.map((c) => (
+              {pageRows.map((c, i) => (
                 <TableRow key={c.id} hover>
+                  <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.description}</Typography>
@@ -103,7 +105,7 @@ export default function CategoriesPage() {
                 </TableRow>
               ))}
               {!loading && !categories.length && (
-                <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No categories yet. Add Rings, Chains, Gold Biscuits…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>No categories yet. Add Rings, Chains, Gold Biscuits…</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

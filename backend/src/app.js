@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { env } from './config/env.js';
-import { authenticate, requireAdmin, requirePasswordChanged } from './middleware/auth.js';
+import {
+  authenticate, blockInReporting, requireAdmin, requirePasswordChanged, useReportingDb, viewOnlyInReporting,
+} from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
@@ -38,6 +40,7 @@ import oldGoldRoutes from './modules/old-gold/old-gold.routes.js';
 import helpdeskRoutes from './modules/helpdesk/helpdesk.routes.js';
 import assistantRoutes from './modules/assistant/assistant.routes.js';
 import dangerZoneRoutes, { myRequestsRouter } from './modules/danger-zone/danger-zone.routes.js';
+import reportingRoutes from './modules/reporting/reporting.routes.js';
 
 const app = express();
 
@@ -50,10 +53,13 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', authRoutes);
 
 // Everything below needs a logged-in user who has finished any forced password change.
-const secured = [authenticate, requirePasswordChanged];
-app.use('/api/users', secured, usersRoutes);
-app.use('/api/roles', secured, rolesRoutes);
-app.use('/api/permissions', secured, permissionsRoutes);
+// Reporting users are switched to the reporting database here (see useReportingDb).
+const secured = [authenticate, requirePasswordChanged, useReportingDb];
+// Real users / roles: reporting users may only look.
+const liveOnly = [...secured, viewOnlyInReporting];
+app.use('/api/users', liveOnly, usersRoutes);
+app.use('/api/roles', liveOnly, rolesRoutes);
+app.use('/api/permissions', liveOnly, permissionsRoutes);
 app.use('/api/activity', secured, activityRoutes);
 app.use('/api/dashboard', secured, dashboardRoutes);
 app.use('/api/karats', secured, karatsRoutes);
@@ -61,7 +67,7 @@ app.use('/api/gold-prices', secured, goldPricesRoutes);
 app.use('/api/categories', secured, categoriesRoutes);
 app.use('/api/items', secured, itemsRoutes);
 app.use('/api/tags', secured, tagsRoutes);
-app.use('/api/settings', secured, settingsRoutes);
+app.use('/api/settings', liveOnly, settingsRoutes);
 app.use('/api/suppliers', secured, suppliersRoutes);
 app.use('/api/purchases', secured, purchasesRoutes);
 app.use('/api/supplier-payments', secured, supplierPaymentsRoutes);
@@ -83,6 +89,7 @@ app.use('/api/helpdesk', secured, helpdeskRoutes);
 app.use('/api/assistant', secured, assistantRoutes);
 app.use('/api/danger-zone', secured, requireAdmin, dangerZoneRoutes);
 app.use('/api/change-requests', secured, myRequestsRouter);
+app.use('/api/reporting', secured, reportingRoutes);
 
 // On the server, the API also serves the built React app (frontend/dist), so one Node app runs everything.
 // Any non-API page (e.g. /finance after a refresh) gets index.html and React Router takes over.

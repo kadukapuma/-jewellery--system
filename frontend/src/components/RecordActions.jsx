@@ -4,7 +4,9 @@ import {
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
-import api, { APPROVAL_MESSAGE, errorMessage, fieldErrors, isPendingApproval, withReason } from '../api/client';
+import api, {
+  APPROVAL_MESSAGE, errorMessage, fieldErrors, isPendingApproval, reportingDelete, withReason,
+} from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Dialog from './Dialog';
 import ConfirmDialog from './ConfirmDialog';
@@ -62,8 +64,62 @@ function EditFieldsDialog({ record, label, url, fields, onClose, onDone }) {
 // Edit (reference / notes only) and Delete (only once cancelled) for bills, receipts, payments, expenses...
 // module: permission module, e.g. 'customer_payments'. fields: [{ name, label, type }] or none for no Edit.
 // onDeleted runs instead of onDone once the record is really deleted (not just requested).
-export default function RecordActions({ record, label, url, module, fields, onDone, onDeleted }) {
+// Reporting database: pass reportingType (and onReportingEdit to open the full edit form) and the user
+// gets a full Edit and a one-click Delete instead (any status, no reason).
+// buttons: show them as labelled buttons (page toolbars) instead of small icons (table rows).
+export default function RecordActions({ record, label, url, module, fields, onDone, onDeleted, reportingType, onReportingEdit, buttons = false }) {
   const { can, user } = useAuth();
+  if (user?.use_reporting_db && reportingType) {
+    return <ReportingActions record={record} label={label} type={reportingType} onEdit={onReportingEdit} onDone={onDeleted || onDone} button={buttons} />;
+  }
+  return <NormalActions record={record} label={label} url={url} module={module} fields={fields} onDone={onDone} onDeleted={onDeleted} can={can} user={user} />;
+}
+
+// Reporting database: full Edit (opens the form it was made with) and Delete in one click.
+export function ReportingActions({ record, label, type, onEdit, onDone, button = false }) {
+  const notify = useNotify();
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await reportingDelete(type, record.id);
+      setDeleting(false);
+      notify(`${label} deleted`);
+      onDone();
+    } catch (err) {
+      notify(errorMessage(err), 'error');
+      setDeleting(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+  return (
+    <>
+      {onEdit && (button
+        ? <Button variant="outlined" startIcon={<EditIcon />} onClick={stop(onEdit)}>Edit</Button>
+        : <Tooltip title="Edit"><IconButton size="small" onClick={stop(onEdit)}><EditIcon fontSize="small" /></IconButton></Tooltip>)}
+      {button
+        ? <Button variant="outlined" color="error" startIcon={<DeleteIcon />} onClick={stop(() => setDeleting(true))}>Delete</Button>
+        : <Tooltip title="Delete"><IconButton size="small" color="error" onClick={stop(() => setDeleting(true))}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
+      <ConfirmDialog
+        open={deleting}
+        title={`Delete ${label}?`}
+        message="Stock, customer / supplier balances and cash are put back as if it never happened."
+        confirmText="Delete"
+        color="error"
+        busy={busy}
+        onConfirm={remove}
+        onClose={() => setDeleting(false)}
+      />
+    </>
+  );
+}
+
+function NormalActions({ record, label, url, module, fields, onDone, onDeleted, can, user }) {
   const notify = useNotify();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);

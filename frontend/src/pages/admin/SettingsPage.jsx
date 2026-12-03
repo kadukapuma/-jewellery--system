@@ -6,12 +6,14 @@ import RecyclingIcon from '@mui/icons-material/Recycling';
 import api, { errorMessage, fieldErrors } from '../../api/client';
 import { useNotify } from '../../components/Notify';
 import PageHeader from '../../components/PageHeader';
+import { useAuth } from '../../auth/AuthContext';
 import SectionCard from '../../components/SectionCard';
 
 const KEYS = ['shop_name', 'shop_address', 'shop_phone', 'invoice_footer', 'max_failed_logins', 'lock_minutes', 'old_gold_deduction_percent'];
 
 export default function SettingsPage() {
   const notify = useNotify();
+  const viewOnly = !!useAuth().user?.use_reporting_db; // reporting system: real settings, view only
   const [saved, setSaved] = useState(null);
   const [form, setForm] = useState({});
   const [errors, setErrors] = useState({});
@@ -58,7 +60,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Shop details for bills and tags, and login security"
-        actions={<Button variant="contained" onClick={save} disabled={busy || !saved}>Save settings</Button>} />
+        actions={!viewOnly && <Button variant="contained" onClick={save} disabled={busy || !saved}>Save settings</Button>} />
       {!saved && !error && <LinearProgress />}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {saved && (

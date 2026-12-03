@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
-import { hasPermission, requireAdmin, requirePermission } from '../../middleware/auth.js';
+import { blockInReporting, hasPermission, requireAdmin, requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
 import { dateSchema, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { dbToday, prettyDate } from '../../utils/dayLock.js';
 import { buildDaySummary } from './day-end.service.js';
+import { env } from '../../config/env.js';
+import { syncToReporting } from '../../services/reportSync.service.js';
 
 const router = Router();
 
@@ -115,7 +117,7 @@ const closeSchema = z.object({
 });
 
 // Count the cash and close the day. From now on nothing can be saved or cancelled on this date.
-router.post('/close', requirePermission('day_end.close'), async (req, res) => {
+router.post('/close', blockInReporting, requirePermission('day_end.close'), async (req, res) => {
   const data = closeSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     const today = await dbToday(conn);
@@ -159,11 +161,14 @@ router.post('/close', requirePermission('day_end.close'), async (req, res) => {
     });
     return closingId;
   });
-  res.status(201).json(presentClosing(await findClosing(pool, 'dc.id = ?', [id]), req));
+  // The day is closed: copy the real data into the reporting database (when one is set up).
+  // A failed copy never undoes the closing; the problem is shown to the user instead.
+  const report_sync = env.reportDbName ? await syncToReporting(console.log) : null;
+  res.status(201).json({ ...presentClosing(await findClosing(pool, 'dc.id = ?', [id]), req), report_sync });
 });
 
 // Admin opens a closed day again so it can be corrected; it can then be closed again.
-router.post('/:id/reopen', requireAdmin, async (req, res) => {
+router.post('/:id/reopen', blockInReporting, requireAdmin, async (req, res) => {
   const id = parseId(req.params.id);
   const reason = z.string({ error: 'Give a reason' }).trim().min(1, 'Give a reason').max(255).parse(req.body?.reason ?? '');
   await withTransaction(async (conn) => {

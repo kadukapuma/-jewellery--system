@@ -6,7 +6,7 @@ import {
 import Dialog from '../../components/Dialog';
 import FormSection from '../../components/FormSection';
 import TextField from '../../components/TextField';
-import api, { errorMessage, fieldErrors } from '../../api/client';
+import api, { errorMessage, fieldErrors, reportingSave } from '../../api/client';
 import { useNotify } from '../../components/Notify';
 import { formatDate, formatMoney } from '../../utils/format';
 import { PAYMENT_METHODS, todayYmd } from '../../utils/payments';
@@ -17,11 +17,21 @@ import { needsBankAccount, refreshBankAccounts } from '../../utils/bankAccounts'
 
 // Records a payment to a supplier. It settles the chosen purchase first, then the oldest unpaid ones;
 // anything left over stays as an advance and is used on the next purchase.
-export default function SupplierPaymentDialog({ supplierId: initialSupplierId, purchase, onClose, onSaved }) {
+// editing: a payment to change completely (reporting database only).
+export default function SupplierPaymentDialog({ supplierId: initialSupplierId, purchase, editing, onClose, onSaved }) {
   const notify = useNotify();
   const [suppliers, setSuppliers] = useState([]);
   const [openPurchases, setOpenPurchases] = useState([]);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => (editing ? {
+    supplier_id: editing.supplier_id,
+    payment_date: String(editing.payment_date).slice(0, 10),
+    amount: editing.amount,
+    method: editing.method,
+    bank_account_id: editing.bank_account_id || '',
+    reference_no: editing.reference_no || '',
+    cheque_date: editing.cheque_date ? String(editing.cheque_date).slice(0, 10) : '',
+    notes: editing.notes || '',
+  } : {
     supplier_id: initialSupplierId || purchase?.supplier_id || '',
     payment_date: todayYmd(),
     amount: purchase ? purchase.balance : '',
@@ -29,7 +39,7 @@ export default function SupplierPaymentDialog({ supplierId: initialSupplierId, p
     reference_no: '',
     cheque_date: '',
     notes: '',
-  });
+  }));
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -86,15 +96,18 @@ export default function SupplierPaymentDialog({ supplierId: initialSupplierId, p
     if (Object.keys(e).length) return;
     setBusy(true);
     try {
-      const res = await api.post('/supplier-payments', {
+      const body = {
         ...form,
         amount: Number(form.amount),
         cheque_date: form.method === 'cheque' ? form.cheque_date : null,
         purchase_id: purchase?.id ?? null,
         bank_account_id: needsBankAccount(form.method) ? form.bank_account_id : null,
-      });
+      };
+      const res = editing
+        ? await reportingSave('supplier_payment', editing.id, { ...body, date: form.payment_date })
+        : await api.post('/supplier-payments', body);
       refreshBankAccounts();
-      notify(`Payment ${res.data.payment_no} saved`);
+      notify(`Payment ${editing ? editing.payment_no : res.data.payment_no} saved`);
       onSaved(res.data);
     } catch (err) {
       setErrors(fieldErrors(err));
@@ -113,7 +126,7 @@ export default function SupplierPaymentDialog({ supplierId: initialSupplierId, p
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
-        Pay supplier
+        {editing ? `Edit ${editing.payment_no}` : 'Pay supplier'}
         {purchase && <Typography variant="body2" color="text.secondary">For {purchase.purchase_no} · balance {formatMoney(purchase.balance)}</Typography>}
       </DialogTitle>
       <DialogContent>

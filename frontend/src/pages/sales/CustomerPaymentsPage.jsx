@@ -35,7 +35,8 @@ function CancelReceiptDialog({ payment, onClose, onDone }) {
 }
 
 export default function CustomerPaymentsPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const onReportingDb = !!user?.use_reporting_db;
   const notify = useNotify();
   const navigate = useNavigate();
   const [filters, setFilters] = useState({ status: 'active', from: '', to: '' });
@@ -45,6 +46,7 @@ export default function CustomerPaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [cancelling, setCancelling] = useState(null);
+  const [editing, setEditing] = useState(null); // reporting database: full edit
   const [expanded, setExpanded] = useState(null);
 
   const load = useCallback(async () => {
@@ -99,6 +101,7 @@ export default function CustomerPaymentsPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Date</TableCell>
                 <TableCell>Receipt</TableCell>
                 <TableCell>Customer</TableCell>
@@ -110,8 +113,9 @@ export default function CustomerPaymentsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.payments.flatMap((p) => [
+              {data.payments.flatMap((p, i) => [
                 <TableRow key={p.id} hover onClick={() => toggle(p)} sx={{ cursor: 'pointer', opacity: p.status === 'cancelled' ? 0.55 : 1 }}>
+                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(p.payment_date)}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>
                     {p.receipt_no}
@@ -123,16 +127,17 @@ export default function CustomerPaymentsPage() {
                   <TableCell align="right">{p.status === 'active' && p.unallocated > 0 ? formatMoney(p.unallocated) : '—'}</TableCell>
                   <TableCell>{p.status === 'cancelled' ? <Chip size="small" label="Cancelled" /> : <Chip size="small" color="success" variant="outlined" label="Active" />}</TableCell>
                   <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                    {can('customer_payments.cancel') && p.status === 'active' && !p.sale_id && (
+                    {can('customer_payments.cancel') && p.status === 'active' && !p.sale_id && !onReportingDb && (
                       <Tooltip title="Cancel receipt"><IconButton size="small" onClick={() => setCancelling(p)}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                     <RecordActions record={p} label={p.receipt_no} url={`/customer-payments/${p.id}`} module="customer_payments"
-                      fields={[{ name: 'reference_no', label: 'Reference no.' }, { name: 'cheque_date', label: 'Cheque date', type: 'date' }, { name: 'notes', label: 'Notes' }]} onDone={() => { setExpanded(null); load(); }} />
+                      fields={[{ name: 'reference_no', label: 'Reference no.' }, { name: 'cheque_date', label: 'Cheque date', type: 'date' }, { name: 'notes', label: 'Notes' }]} onDone={() => { setExpanded(null); load(); }}
+                      reportingType="customer_payment" onReportingEdit={p.repair_id || p.old_gold_id ? undefined : () => setEditing(p)} />
                   </TableCell>
                 </TableRow>,
                 expanded?.id === p.id && (
                   <TableRow key={`${p.id}-d`}>
-                    <TableCell colSpan={8} sx={{ bgcolor: 'action.hover' }}>
+                    <TableCell colSpan={9} sx={{ bgcolor: 'action.hover' }}>
                       {expanded.allocations.length ? expanded.allocations.map((a) => (
                         <Typography key={a.sale_id} variant="body2">
                           <Button size="small" sx={{ p: 0, minWidth: 0, mr: 1 }} onClick={() => navigate(`/sales/${a.sale_id}`)}>{a.invoice_no}</Button>
@@ -146,7 +151,7 @@ export default function CustomerPaymentsPage() {
                 ),
               ].filter(Boolean))}
               {!loading && !data.payments.length && (
-                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No receipts found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No receipts found</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
@@ -156,6 +161,7 @@ export default function CustomerPaymentsPage() {
       </Card>
 
       {adding && <ReceivePaymentDialog onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+      {editing && <ReceivePaymentDialog editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setExpanded(null); load(); }} />}
       {cancelling && <CancelReceiptDialog payment={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); setExpanded(null); load(); }} />}
     </>
   );

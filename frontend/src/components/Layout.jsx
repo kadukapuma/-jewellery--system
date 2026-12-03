@@ -1052,6 +1052,8 @@ export default function Layout() {
                 width: 40,
                 height: 40,
                 fontWeight: 700,
+                // Red ring in the reporting system, green in the real system.
+                boxShadow: `0 0 0 2px ${user?.use_reporting_db ? '#d32f2f' : '#2e7d32'}`,
               }}
             >
               {user?.name ? user.name[0] : 'U'}

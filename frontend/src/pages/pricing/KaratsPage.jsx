@@ -54,7 +54,7 @@ export default function KaratsPage() {
     }
   };
 
-  const { pageRows, pager } = usePagedRows(karats);
+  const { pageRows, pager, startIndex } = usePagedRows(karats);
 
   return (
     <>
@@ -71,6 +71,7 @@ export default function KaratsPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Karat</TableCell>
                 <TableCell>Purity</TableCell>
                 <TableCell>Order</TableCell>
@@ -80,8 +81,9 @@ export default function KaratsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {pageRows.map((k) => (
+              {pageRows.map((k, i) => (
                 <TableRow key={k.id} hover>
+                  <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                   <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{k.name}</Typography></TableCell>
                   <TableCell>{(k.purity * 100).toFixed(1)}% <Typography component="span" variant="caption" color="text.secondary">({k.purity})</Typography></TableCell>
                   <TableCell>{k.sort_order}</TableCell>
@@ -101,7 +103,7 @@ export default function KaratsPage() {
                 </TableRow>
               ))}
               {!loading && !karats.length && (
-                <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No karats yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>No karats yet</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

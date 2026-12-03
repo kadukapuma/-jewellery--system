@@ -16,6 +16,7 @@ import PageHeader from '../../components/PageHeader';
 import { formatDate, formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { CancelOldGoldDialog, OldGoldDialog } from './OldGoldDialog';
+import { ReportingActions } from '../../components/RecordActions';
 
 export const OLD_GOLD_MODES = {
   cash: { label: 'Bought for cash', color: 'warning' },
@@ -49,7 +50,8 @@ export function UsageStatus({ r }) {
 const TABS = [['all', 'All'], ['exchange', 'Exchanged'], ['credit', 'Credit'], ['cash', 'Bought for cash'], ['cancelled', 'Cancelled']];
 
 export default function OldGoldPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const onReportingDb = !!user?.use_reporting_db;
   const notify = useNotify();
   const navigate = useNavigate();
   const [tab, setTab] = useState('all');
@@ -102,6 +104,7 @@ export default function OldGoldPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Receipt</TableCell>
                 <TableCell>Customer</TableCell>
                 <TableCell>Given as</TableCell>
@@ -113,8 +116,9 @@ export default function OldGoldPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.receipts.map((r) => (
+              {data.receipts.map((r, i) => (
                 <TableRow key={r.id} hover sx={{ cursor: 'pointer', opacity: r.status === 'cancelled' ? 0.6 : 1 }} onClick={() => navigate(`/old-gold/${r.id}`)}>
+                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.receipt_no}</Typography>
                     <Typography variant="caption" color="text.secondary">{formatDate(r.receipt_date)}</Typography>
@@ -130,14 +134,15 @@ export default function OldGoldPage() {
                   <TableCell sx={{ minWidth: 150 }}><UsageStatus r={r} /></TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                     <Tooltip title="Print receipt"><IconButton size="small" onClick={() => navigate(`/old-gold/${r.id}`)}><PrintIcon fontSize="small" /></IconButton></Tooltip>
-                    {r.status === 'active' && can('old_gold.cancel') && (
+                    {onReportingDb && <ReportingActions record={r} label={r.receipt_no} type="old_gold" onDone={load} />}
+                    {r.status === 'active' && !onReportingDb && can('old_gold.cancel') && (
                       <Tooltip title="Cancel (give the gold back)"><IconButton size="small" onClick={() => setDialog({ type: 'cancel', receipt: r })}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                   </TableCell>
                 </TableRow>
               ))}
               {!loading && !data.receipts.length && (
-                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No old gold here</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No old gold here</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

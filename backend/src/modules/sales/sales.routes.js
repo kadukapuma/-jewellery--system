@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { hasPermission, requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
+import { registered } from '../../utils/changeGuard.js';
 import { PAYMENT_METHODS, dateSchema, idSchema, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, grams, money, runCancel, sendCancel } from '../../utils/cancelEffects.js';
@@ -102,7 +103,7 @@ export async function findSale(db, id) {
     [id],
   );
   const [payments] = await db.query(
-    `SELECT a.amount, p.id AS payment_id, p.receipt_no, p.payment_date, p.method, p.reference_no, p.sale_id = ? AS at_counter,
+    `SELECT a.amount, p.id AS payment_id, p.receipt_no, p.payment_date, p.method, p.bank_account_id, p.reference_no, p.sale_id = ? AS at_counter,
             ${BANK_LABEL_SQL()} AS bank_account_label
      FROM customer_payment_allocations a JOIN customer_payments p ON p.id = a.payment_id
      ${BANK_JOIN_SQL('p')}
@@ -173,7 +174,7 @@ router.get('/:id', requirePermission('sales.view', 'sales.reprint'), async (req,
 
 // Make a bill. Every line is priced at the gold price in force right now, and that price
 // is stored on the line so the bill never changes when the price is updated later.
-router.post('/', requirePermission('sales.create'), async (req, res) => {
+router.post('/', requirePermission('sales.create'), registered('sales.create', async (req, res) => {
   const data = createSchema.parse(req.body);
   if (data.discount > 0 && !req.user.is_super_admin) throw new HttpError(403, 'Only an Admin can give a discount on the whole bill');
   if (data.old_gold?.lines?.length && !hasPermission(req, 'old_gold.create')) throw new HttpError(403, 'You do not have permission to take old gold');
@@ -376,11 +377,11 @@ router.post('/', requirePermission('sales.create'), async (req, res) => {
   });
 
   res.status(201).json({ ...presentSale(await findSale(pool, result.saleId), req), change: result.change });
-});
+}));
 
 // Cancel a bill: items go back into stock, money taken with this bill is refunded (cancelled),
 // later payments that were put on it become the customer's advance again.
-router.post('/:id/cancel', requirePermission('sales.cancel'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('sales.cancel'), registered('sales.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req, { required: true });
   const outcome = await runCancel(req, { table: 'sales', recordId: id }, async (conn, fx) => {
@@ -437,7 +438,7 @@ router.post('/:id/cancel', requirePermission('sales.cancel'), async (req, res) =
     await writeAudit(conn, req, { action: 'cancel', table: 'sales', recordId: id, oldValues: { invoice_no: sale.invoice_no, total: sale.total }, newValues: { reason } });
   });
   await sendCancel(res, outcome, async () => presentSale(await findSale(pool, id), req));
-});
+}));
 
 // Bills: only the due date and notes can change (items and money: cancel and make a new bill).
 // A cancelled bill can be deleted; its lines, refunded receipts and instalment plan go with it.

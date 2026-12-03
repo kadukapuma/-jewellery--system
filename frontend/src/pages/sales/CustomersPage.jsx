@@ -97,6 +97,7 @@ export default function CustomersPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Customer</TableCell>
                 <TableCell>NIC</TableCell>
                 <TableCell align="right">Bills</TableCell>
@@ -107,8 +108,9 @@ export default function CustomersPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.customers.map((c) => (
+              {data.customers.map((c, i) => (
                 <TableRow key={c.id} hover>
+                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.phone}</Typography>
@@ -135,7 +137,7 @@ export default function CustomersPage() {
                 </TableRow>
               ))}
               {!loading && !data.customers.length && (
-                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 5, color: 'text.secondary' }}>No customers found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No customers found</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

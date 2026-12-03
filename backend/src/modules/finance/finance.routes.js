@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
+import { registered } from '../../utils/changeGuard.js';
 import { dateSchema, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, runCancel, sendCancel } from '../../utils/cancelEffects.js';
@@ -168,7 +169,7 @@ router.get('/cash-entries', requirePermission('finance.view'), async (req, res) 
   res.json({ total, entries: rows });
 });
 
-router.post('/cash-entries', requirePermission('cash_entries.create'), async (req, res) => {
+router.post('/cash-entries', requirePermission('cash_entries.create'), registered('cash_entries.create', async (req, res) => {
   const data = entrySchema.parse(req.body);
   if (TRANSFER_KINDS.includes(data.entry_type)) data.account = data.entry_type === 'deposit' ? 'cash' : 'bank';
   const id = await withTransaction(async (conn) => {
@@ -200,9 +201,9 @@ router.post('/cash-entries', requirePermission('cash_entries.create'), async (re
     return result.insertId;
   });
   res.status(201).json(await findEntry(pool, id));
-});
+}));
 
-router.post('/cash-entries/:id/cancel', requirePermission('cash_entries.cancel'), async (req, res) => {
+router.post('/cash-entries/:id/cancel', requirePermission('cash_entries.cancel'), registered('cash_entries.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'cash_entries', recordId: id }, async (conn) => {
@@ -216,7 +217,7 @@ router.post('/cash-entries/:id/cancel', requirePermission('cash_entries.cancel')
     await writeAudit(conn, req, { action: 'cancel', table: 'cash_entries', recordId: id, oldValues: { entry_no: entry.entry_no, amount: entry.amount }, newValues: { reason } });
   });
   await sendCancel(res, outcome, () => findEntry(pool, id));
-});
+}));
 
 cancelledRecordRoutes(router, {
   path: '/cash-entries/:id',

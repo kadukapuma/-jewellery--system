@@ -73,6 +73,7 @@ CREATE TABLE users (
   role_id               INT UNSIGNED NOT NULL,
   is_active             TINYINT(1) NOT NULL DEFAULT 1,
   must_change_password  TINYINT(1) NOT NULL DEFAULT 1,  -- force change on first login
+  use_reporting_db      TINYINT(1) NOT NULL DEFAULT 0,  -- works in the reporting database (REPORT_DB_NAME)
   failed_login_count    INT NOT NULL DEFAULT 0,
   locked_until          DATETIME NULL,                  -- lock after too many failures
   last_login_at         DATETIME NULL,

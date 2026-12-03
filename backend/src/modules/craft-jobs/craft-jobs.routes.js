@@ -9,7 +9,7 @@ import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, grams, runCancel, sendCancel } from '../../utils/cancelEffects.js';
 import { cancelledRecordRoutes } from '../../utils/cancelledRecords.js';
 import { snapshot } from '../../utils/recycleBin.js';
-import { adminApproval } from '../../utils/changeGuard.js';
+import { adminApproval, registered } from '../../utils/changeGuard.js';
 import { nextDocumentNumber } from '../../utils/sequences.js';
 import { getCurrentPrice } from '../gold-prices/gold-prices.service.js';
 import { goldHeldOfKarat } from '../craftsmen/craftsmen.gold.js';
@@ -165,7 +165,7 @@ async function lockSavedItem(conn, data) {
 
 // Give gold to a craftsman. The gold is loose gold, or one piece / biscuit taken from stock.
 // For a rework the saved piece itself (plus any extra loose gold) is what is given.
-router.post('/', requirePermission('craft_jobs.create'), async (req, res) => {
+router.post('/', requirePermission('craft_jobs.create'), registered('craft_jobs.create', async (req, res) => {
   const data = issueSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     await assertDayOpen(conn, data.issue_date);
@@ -246,7 +246,7 @@ router.post('/', requirePermission('craft_jobs.create'), async (req, res) => {
     return job.id;
   });
   res.status(201).json(await findJob(pool, id));
-});
+}));
 
 router.put('/:id', requirePermission('craft_jobs.edit'), adminApproval('craft_jobs.update', { table: 'craft_jobs', action: 'update' }, async (req, res) => {
   const id = parseId(req.params.id);
@@ -370,7 +370,7 @@ router.post('/:id/complete', requirePermission('craft_jobs.complete'), async (re
 });
 
 // The job is called off and the craftsman gives all the gold back.
-router.post('/:id/cancel', requirePermission('craft_jobs.delete'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('craft_jobs.delete'), registered('craft_jobs.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'craft_jobs', recordId: id }, async (conn, fx) => {
@@ -407,7 +407,7 @@ router.post('/:id/cancel', requirePermission('craft_jobs.delete'), async (req, r
     await writeAudit(conn, req, { action: 'cancel', table: 'craft_jobs', recordId: id, newValues: { reason } });
   });
   await sendCancel(res, outcome, () => findJob(pool, id));
-});
+}));
 
 // A cancelled job can be deleted with its gold entries, as long as they cancel each other out
 // (issue + gold returned) and no craftsman payment points at it.

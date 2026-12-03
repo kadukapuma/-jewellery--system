@@ -7,7 +7,7 @@ import CancelDialog from '../../components/CancelDialog';
 import Dialog from '../../components/Dialog';
 import FormSection from '../../components/FormSection';
 import TextField from '../../components/TextField';
-import api, { errorMessage } from '../../api/client';
+import api, { errorMessage, reportingSave } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotify } from '../../components/Notify';
 import { formatMoney } from '../../utils/format';
@@ -23,14 +23,21 @@ const PAYOUT = { cash: 'Cash', bank_transfer: 'Bank transfer' };
 
 // Take in a customer's old gold: pay them now, or keep the value on their account
 // (it pays what they owe first; the rest is an advance for their next bill).
-export function OldGoldDialog({ onClose, onSaved }) {
+// editing: a receipt to change completely (reporting database only). Lines keep their saved value.
+export function OldGoldDialog({ editing, onClose, onSaved }) {
   const notify = useNotify();
   const { user } = useAuth();
   const { setup, error: setupError } = useOldGoldSetup();
-  const [mode, setMode] = useState('credit');
-  const [customer, setCustomer] = useState(null);
-  const [lines, setLines] = useState([]);
-  const [form, setForm] = useState({ receipt_date: todayYmd(), payout_method: 'cash', payout_reference: '', notes: '' });
+  const [mode, setMode] = useState(editing?.mode === 'cash' ? 'cash' : 'credit');
+  const [customer, setCustomer] = useState(editing?.customer_id ? { id: editing.customer_id, name: editing.customer_name, balance: null } : null);
+  const [lines, setLines] = useState(() => (editing?.lines || []).map((l) => ({
+    description: l.description || '', category_id: l.category_id, karat_id: l.karat_id,
+    gross_weight_g: String(l.gross_weight_g), stone_weight_g: Number(l.stone_weight_g) ? String(l.stone_weight_g) : '', value: String(l.value),
+  })));
+  const [form, setForm] = useState(editing ? {
+    receipt_date: String(editing.receipt_date).slice(0, 10), payout_method: editing.payout_method || 'cash',
+    payout_reference: editing.payout_reference || '', bank_account_id: editing.bank_account_id || '', notes: editing.notes || '',
+  } : { receipt_date: todayYmd(), payout_method: 'cash', payout_reference: '', notes: '' });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,7 +59,10 @@ export function OldGoldDialog({ onClose, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      const res = await api.post('/old-gold', {
+      const send = (body) => (editing
+        ? reportingSave('old_gold', editing.id, { ...body, date: form.receipt_date }).then(() => api.get(`/old-gold/${editing.id}`))
+        : api.post('/old-gold', body));
+      const res = await send({
         mode,
         customer_id: customer?.id ?? null,
         receipt_date: form.receipt_date,
@@ -75,7 +85,7 @@ export function OldGoldDialog({ onClose, onSaved }) {
 
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Take in old gold</DialogTitle>
+      <DialogTitle>{editing ? `Edit ${editing.receipt_no}` : 'Take in old gold'}</DialogTitle>
       <DialogContent>
         {!setup && !setupError && <LinearProgress />}
         {(error || setupError) && <Alert severity="error" sx={{ mb: 2 }}>{error || setupError}</Alert>}
