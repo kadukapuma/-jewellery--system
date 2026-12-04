@@ -38,6 +38,9 @@ import CashBankPage from './pages/finance/CashBankPage';
 import BankAccountsPage from './pages/finance/BankAccountsPage';
 import DangerZonePage from './pages/admin/DangerZonePage';
 import DayEndPage from './pages/day-end/DayEndPage';
+import TodayTransactionsPage from './pages/today/TodayTransactionsPage';
+import TodayModulePage from './pages/today/TodayModulePage';
+import { TODAY_PERMS } from './pages/today/todayModules';
 import MyRequestsPage from './pages/MyRequestsPage';
 
 export default function App() {
@@ -74,6 +77,8 @@ export default function App() {
           <Route path="reports" element={<RequirePermission perm={['reports.sales', 'reports.profit', 'reports.stock', 'reports.wastage', 'reports.customer_balances', 'reports.supplier_balances', 'reports.craftsman_balances']}><ReportsPage /></RequirePermission>} />
           <Route path="finance" element={<RequirePermission perm="finance.view"><FinanceOverviewPage /></RequirePermission>} />
           <Route path="expenses" element={<RequirePermission perm="expenses.view"><ExpensesPage /></RequirePermission>} />
+          <Route path="today" element={<RequirePermission perm={TODAY_PERMS}><TodayTransactionsPage /></RequirePermission>} />
+          <Route path="today/:key" element={<RequirePermission perm={TODAY_PERMS}><TodayModulePage /></RequirePermission>} />
           <Route path="day-end" element={<RequirePermission perm="day_end.view"><DayEndPage /></RequirePermission>} />
           <Route path="cash-bank"element={<RequirePermission perm="finance.view"><CashBankPage /></RequirePermission>} />
           <Route path="bank-accounts" element={<RequirePermission perm="bank_accounts.view"><BankAccountsPage /></RequirePermission>} />

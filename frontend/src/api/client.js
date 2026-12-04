@@ -59,3 +59,6 @@ export const reportingDelete = (type, id) => api.delete(`/reporting/records/${ty
 export const reportingSave = (type, id, body) => api.put(`/reporting/records/${type}/${id}`, body);
 // Change the auto-made number (INV-000012, RCP-000003, ...).
 export const reportingRenumber = (type, id, number) => api.patch(`/reporting/records/${type}/${id}/number`, { number });
+// Admin, on the real system: send chosen transactions to the reporting database, or take them back out.
+export const reportingPost = (module, ids) => api.post('/reporting-posts', { module, ids });
+export const reportingUnpost = (module, ids) => api.post('/reporting-posts/remove', { module, ids });

@@ -38,8 +38,10 @@ import ReportIcon from '@mui/icons-material/AssessmentOutlined';
 import FinanceIcon from '@mui/icons-material/AccountBalanceOutlined';
 import MasterIcon from '@mui/icons-material/FolderSharedOutlined';
 import DayEndIcon from '@mui/icons-material/EventAvailableOutlined';
+import TodayIcon from '@mui/icons-material/TodayOutlined';
 
 import { useAuth } from '../auth/AuthContext';
+import { TODAY_PERMS } from '../pages/today/todayModules';
 import { gold, stone } from '../theme';
 
 // Helper to render icon whether passed as a component or element
@@ -83,6 +85,12 @@ const NAV_CATEGORIES = [
           { label: 'Receipts', path: '/customer-payments', perm: 'customer_payments.view' },
           { label: 'Old Gold', path: '/old-gold', perm: 'old_gold.view' },
         ],
+      },
+      {
+        label: "Today's Transactions",
+        path: '/today',
+        icon: TodayIcon,
+        perm: TODAY_PERMS,
       },
       {
         label: 'Day End',

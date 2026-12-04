@@ -35,12 +35,14 @@ import financeRoutes from './modules/finance/finance.routes.js';
 import bankAccountsRoutes from './modules/bank-accounts/bank-accounts.routes.js';
 import expensesRoutes from './modules/expenses/expenses.routes.js';
 import dayEndRoutes from './modules/day-end/day-end.routes.js';
+import todayRoutes from './modules/today/today.routes.js';
 import repairsRoutes from './modules/repairs/repairs.routes.js';
 import oldGoldRoutes from './modules/old-gold/old-gold.routes.js';
 import helpdeskRoutes from './modules/helpdesk/helpdesk.routes.js';
 import assistantRoutes from './modules/assistant/assistant.routes.js';
 import dangerZoneRoutes, { myRequestsRouter } from './modules/danger-zone/danger-zone.routes.js';
 import reportingRoutes from './modules/reporting/reporting.routes.js';
+import postingRoutes from './modules/reporting/posting.routes.js';
 
 const app = express();
 
@@ -83,12 +85,15 @@ app.use('/api/finance', secured, financeRoutes);
 app.use('/api/bank-accounts', secured, bankAccountsRoutes);
 app.use('/api/expenses', secured, expensesRoutes);
 app.use('/api/day-end', secured, dayEndRoutes);
+app.use('/api/today', secured, todayRoutes);
 app.use('/api/repairs', secured, repairsRoutes);
 app.use('/api/old-gold', secured, oldGoldRoutes);
 app.use('/api/helpdesk', secured, helpdeskRoutes);
 app.use('/api/assistant', secured, assistantRoutes);
 app.use('/api/danger-zone', secured, requireAdmin, dangerZoneRoutes);
 app.use('/api/change-requests', secured, myRequestsRouter);
+// Admin only, on the real system: choose which transactions go to the reporting database.
+app.use('/api/reporting-posts', secured, blockInReporting, requireAdmin, postingRoutes);
 app.use('/api/reporting', secured, reportingRoutes);
 
 // On the server, the API also serves the built React app (frontend/dist), so one Node app runs everything.

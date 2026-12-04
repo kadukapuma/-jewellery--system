@@ -1197,6 +1197,18 @@ SELECT cm.id AS craftsman_id, cm.name, cm.phone,
 FROM craftsmen cm;
 
 -- =====================================================================
+-- REPORTING POSTS - transactions an Admin posted to the reporting database
+--   (Today's Transactions -> Post to reporting). Only these are copied there.
+-- =====================================================================
+CREATE TABLE report_posts (
+  table_name  VARCHAR(64)  NOT NULL,              -- sales, customer_payments, expenses ...
+  row_id      INT UNSIGNED NOT NULL,
+  posted_by   INT UNSIGNED NOT NULL,
+  posted_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (table_name, row_id)
+) ENGINE=InnoDB;
+
+-- =====================================================================
 -- MIGRATIONS  - which files in database/migrations/ this database has had.
 --   npm run db:init records them all (this file already includes them);
 --   npm run db:migrate runs any not listed here and adds them.
