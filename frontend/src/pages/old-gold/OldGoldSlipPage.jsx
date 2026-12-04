@@ -81,7 +81,7 @@ export default function OldGoldSlipPage() {
         {onReportingDb && (
           <ReportingActions record={receipt} label={receipt.receipt_no} type="old_gold" button
             onEdit={receipt.mode === 'exchange' ? undefined : () => setEditing(true)}
-            onDone={() => navigate('/old-gold', { replace: true })} />
+            onDone={() => navigate('/old-gold', { replace: true })} onChanged={load} />
         )}
         {!cancelled && !onReportingDb && can('old_gold.cancel') && (
           <Button color="error" startIcon={<CancelIcon />} onClick={() => setCancelling(true)}>Cancel</Button>

@@ -220,18 +220,20 @@ export async function alignSequences(conn, live, rep) {
   );
 }
 
-// Records made in the copy whose number the real system has used since (or an old "R-" number)
-// get the next free number, before the real records are copied in.
+// Records made in the copy - or real records whose number a reporting user changed - whose number
+// the real system has since used on another record (or an old "R-" number) get the next free number,
+// before the real records are copied in.
 export async function renumberClashes(conn, live, rep) {
   let changed = 0;
   for (const n of NUMBERED) {
     const [rows] = await conn.query(
       `SELECT r.id, r.${q(n.col)} AS num${n.alsoCol ? `, r.${q(n.alsoCol)} AS also` : ''}
        FROM ${q(rep)}.${q(n.table)} r
-       WHERE r.id >= ${REPORT_ID_START}
-         AND (r.${q(n.col)} LIKE ${str(`${OLD_PREFIX}%`)}
-              OR EXISTS (SELECT 1 FROM ${q(live)}.${q(n.table)} l WHERE l.${q(n.col)} = r.${q(n.col)})
-              ${n.alsoCol ? `OR EXISTS (SELECT 1 FROM ${q(live)}.${q(n.table)} l WHERE l.${q(n.alsoCol)} = r.${q(n.alsoCol)})` : ''})
+       WHERE (r.id >= ${REPORT_ID_START}
+              OR r.id IN (SELECT o.row_id FROM ${q(rep)}.report_overrides o WHERE o.table_name = ${str(n.table)}))
+         AND ((r.id >= ${REPORT_ID_START} AND r.${q(n.col)} LIKE ${str(`${OLD_PREFIX}%`)})
+              OR EXISTS (SELECT 1 FROM ${q(live)}.${q(n.table)} l WHERE l.${q(n.col)} = r.${q(n.col)} AND l.id <> r.id)
+              ${n.alsoCol ? `OR EXISTS (SELECT 1 FROM ${q(live)}.${q(n.table)} l WHERE l.${q(n.alsoCol)} = r.${q(n.alsoCol)} AND l.id <> r.id)` : ''})
        ORDER BY r.id`,
     );
     for (const row of rows) {

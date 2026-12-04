@@ -57,3 +57,5 @@ export default api;
 export const reportingDelete = (type, id) => api.delete(`/reporting/records/${type}/${id}`);
 // body: the same form the record was made with, plus `date` (YYYY-MM-DD).
 export const reportingSave = (type, id, body) => api.put(`/reporting/records/${type}/${id}`, body);
+// Change the auto-made number (INV-000012, RCP-000003, ...).
+export const reportingRenumber = (type, id, number) => api.patch(`/reporting/records/${type}/${id}/number`, { number });

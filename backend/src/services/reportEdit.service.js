@@ -10,7 +10,7 @@ import { pool, runInSharedTransaction } from '../config/db.js';
 import { getHandler } from '../utils/changeGuard.js';
 import { HttpError, parseId } from '../utils/httpError.js';
 import { writeAudit } from '../utils/audit.js';
-import { q } from './reportSync.service.js';
+import { NUMBERED, q } from './reportSync.service.js';
 
 export const REMOVED_REASON = 'Deleted';
 
@@ -245,5 +245,53 @@ export async function replaceRecord(type, rawId, body, req) {
       action: 'reporting_edit', table: t.table, recordId: id, oldValues: old, newValues: { ...form, date: when },
     });
     return { id, number: old[t.number] };
+  });
+}
+
+// The sequence code (INV, RCP, ...) behind a record type's number.
+function sequenceCode(t) {
+  return NUMBERED.find((n) => n.table === t.table)?.code ?? null;
+}
+
+// The running number in e.g. "INV-000012" for prefix "INV-", or null when it does not follow the pattern.
+export function sequenceValue(number, prefix) {
+  const s = String(number);
+  if (!s.startsWith(prefix)) return null;
+  const rest = s.slice(prefix.length);
+  return /^\d+$/.test(rest) ? Number(rest) : null;
+}
+
+// Changes the auto-made number (INV-..., RCP-..., ...) of any record. The number must stay unique;
+// if it is ahead of the counter, the counter moves past it so new records never get the same one.
+export async function changeNumber(type, rawId, rawNumber, req) {
+  const t = recordType(type);
+  const id = parseId(rawId);
+  const number = String(rawNumber ?? '').trim();
+  if (!number) throw new HttpError(400, 'Number is required');
+  if (number.length > 30) throw new HttpError(400, 'Number can be at most 30 characters');
+
+  return runInSharedTransaction(async (conn) => {
+    const row = await findRow(t.table, id);
+    if (!row) throw new HttpError(404, 'Record not found');
+    if (row[t.number] === number) return { id, number };
+
+    const [[dup]] = await conn.query(`SELECT id FROM ${q(t.table)} WHERE ${q(t.number)} = ? AND id <> ?`, [number, id]);
+    if (dup) throw new HttpError(400, `${number} is already used by another record`);
+
+    await conn.query(`UPDATE ${q(t.table)} SET ${q(t.number)} = ? WHERE id = ?`, [number, id]);
+
+    const code = sequenceCode(t);
+    if (code) {
+      const [[seq]] = await conn.query('SELECT prefix, next_number FROM document_sequences WHERE code = ? FOR UPDATE', [code]);
+      const value = seq ? sequenceValue(number, seq.prefix) : null;
+      if (value !== null && value >= seq.next_number) {
+        await conn.query('UPDATE document_sequences SET next_number = ? WHERE code = ?', [value + 1, code]);
+      }
+    }
+
+    await writeAudit(pool, req, {
+      action: 'reporting_renumber', table: t.table, recordId: id, oldValues: { number: row[t.number] }, newValues: { number },
+    });
+    return { id, number };
   });
 }

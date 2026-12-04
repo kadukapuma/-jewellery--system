@@ -195,7 +195,7 @@ export default function PurchaseDetailPage() {
         {user.use_reporting_db && (
           <ReportingActions record={purchase} label={purchase.purchase_no} type="purchase" button
             onEdit={() => navigate('/purchases/new', { state: { reportingEdit: purchase.id } })}
-            onDone={() => navigate('/purchases', { replace: true })} />
+            onDone={() => navigate('/purchases', { replace: true })} onChanged={load} />
         )}
         {can('purchases.delete') && !user.use_reporting_db && (
           <DeleteButton button label="Delete purchase" onClick={() => setDeleting(true)}

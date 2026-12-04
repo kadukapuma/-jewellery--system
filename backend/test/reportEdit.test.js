@@ -5,7 +5,14 @@ process.env.JWT_SECRET ||= 'test-secret';
 process.env.REPORT_DB_NAME ||= 'test_reporting';
 
 const { pool, reportPool, runInSharedTransaction, runWithPool, withTransaction } = await import('../src/config/db.js');
-const { buildRenameIdSql, recordType } = await import('../src/services/reportEdit.service.js');
+const { buildRenameIdSql, recordType, sequenceValue } = await import('../src/services/reportEdit.service.js');
+
+test('a typed number is read against the counter only when it follows the prefix pattern', () => {
+  assert.equal(sequenceValue('INV-000012', 'INV-'), 12);
+  assert.equal(sequenceValue('INV-12A', 'INV-'), null);
+  assert.equal(sequenceValue('X-000012', 'INV-'), null);
+  assert.equal(sequenceValue('INV-', 'INV-'), null);
+});
 
 // A fake connection that records every statement.
 function fakeConnection(log) {

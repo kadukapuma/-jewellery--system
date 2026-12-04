@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import { isReportingDb } from '../../config/db.js';
 import { HttpError } from '../../utils/httpError.js';
-import { RECORD_TYPES, deleteRecord, replaceRecord } from '../../services/reportEdit.service.js';
+import { RECORD_TYPES, changeNumber, deleteRecord, replaceRecord } from '../../services/reportEdit.service.js';
 
 const router = Router();
 
@@ -25,6 +25,11 @@ router.delete('/records/:type/:id', async (req, res) => {
 
 router.put('/records/:type/:id', async (req, res) => {
   res.json(await replaceRecord(req.params.type, req.params.id, req.body, req));
+});
+
+// Change the auto-made number (INV-000012, RCP-000003, ...). Body: { number }.
+router.patch('/records/:type/:id/number', async (req, res) => {
+  res.json(await changeNumber(req.params.type, req.params.id, req.body?.number, req));
 });
 
 export default router;

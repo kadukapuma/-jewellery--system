@@ -4,8 +4,9 @@ import {
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/EditOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
+import NumberIcon from '@mui/icons-material/Numbers';
 import api, {
-  APPROVAL_MESSAGE, errorMessage, fieldErrors, isPendingApproval, reportingDelete, withReason,
+  APPROVAL_MESSAGE, errorMessage, fieldErrors, isPendingApproval, reportingDelete, reportingRenumber, withReason,
 } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import Dialog from './Dialog';
@@ -70,15 +71,60 @@ function EditFieldsDialog({ record, label, url, fields, onClose, onDone }) {
 export default function RecordActions({ record, label, url, module, fields, onDone, onDeleted, reportingType, onReportingEdit, buttons = false }) {
   const { can, user } = useAuth();
   if (user?.use_reporting_db && reportingType) {
-    return <ReportingActions record={record} label={label} type={reportingType} onEdit={onReportingEdit} onDone={onDeleted || onDone} button={buttons} />;
+    return <ReportingActions record={record} label={label} type={reportingType} onEdit={onReportingEdit} onDone={onDeleted || onDone} onChanged={onDone} button={buttons} />;
   }
   return <NormalActions record={record} label={label} url={url} module={module} fields={fields} onDone={onDone} onDeleted={onDeleted} can={can} user={user} />;
 }
 
-// Reporting database: full Edit (opens the form it was made with) and Delete in one click.
-export function ReportingActions({ record, label, type, onEdit, onDone, button = false }) {
+// Reporting database: change the auto-made number (INV-000012, ...) to any number not used by another record.
+function RenumberDialog({ type, id, number, onClose, onDone }) {
+  const notify = useNotify();
+  const [value, setValue] = useState(number || '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    const next = value.trim();
+    if (!next) { setError('Number is required'); return; }
+    if (next === number) { onClose(); return; }
+    setBusy(true);
+    setError('');
+    try {
+      await reportingRenumber(type, id, next);
+      notify(`${number} is now ${next}`);
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle>Change number</DialogTitle>
+      <DialogContent>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        <TextField autoFocus fullWidth label="Number" value={value} sx={{ mt: 1 }}
+          slotProps={{ htmlInput: { maxLength: 30 } }}
+          helperText={`Was ${number}. It must not be used by another record.`}
+          onChange={(e) => { setValue(e.target.value); setError(''); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" onClick={save} disabled={busy}>Save</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+// Reporting database: full Edit (opens the form it was made with), Change number and Delete in one click.
+// onDone runs after a delete; onChanged (default onDone) after the number is changed.
+export function ReportingActions({ record, label, type, onEdit, onDone, onChanged, button = false }) {
   const notify = useNotify();
   const [deleting, setDeleting] = useState(false);
+  const [renumbering, setRenumbering] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const remove = async () => {
@@ -102,6 +148,13 @@ export function ReportingActions({ record, label, type, onEdit, onDone, button =
       {onEdit && (button
         ? <Button variant="outlined" startIcon={<EditIcon />} onClick={stop(onEdit)}>Edit</Button>
         : <Tooltip title="Edit"><IconButton size="small" onClick={stop(onEdit)}><EditIcon fontSize="small" /></IconButton></Tooltip>)}
+      {button
+        ? <Button variant="outlined" startIcon={<NumberIcon />} onClick={stop(() => setRenumbering(true))}>Change number</Button>
+        : <Tooltip title="Change number"><IconButton size="small" onClick={stop(() => setRenumbering(true))}><NumberIcon fontSize="small" /></IconButton></Tooltip>}
+      {renumbering && (
+        <RenumberDialog type={type} id={record.id} number={label} onClose={() => setRenumbering(false)}
+          onDone={() => { setRenumbering(false); (onChanged || onDone)(); }} />
+      )}
       {button
         ? <Button variant="outlined" color="error" startIcon={<DeleteIcon />} onClick={stop(() => setDeleting(true))}>Delete</Button>
         : <Tooltip title="Delete"><IconButton size="small" color="error" onClick={stop(() => setDeleting(true))}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
