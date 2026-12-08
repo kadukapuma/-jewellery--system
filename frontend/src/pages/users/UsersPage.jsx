@@ -41,6 +41,7 @@ export default function UsersPage() {
   const [resetting, setResetting] = useState(null);
   const [permsFor, setPermsFor] = useState(null);
   const [disabling, setDisabling] = useState(null);
+  const [unlocking, setUnlocking] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -67,13 +68,17 @@ export default function UsersPage() {
   // Changing users is Admin only (Danger Zone rule); others can still view and add.
   const canManage = () => !viewOnly && me.is_super_admin;
 
-  const unlock = async (u) => {
+  const unlock = async () => {
+    setBusy(true);
     try {
-      await api.post(`/users/${u.id}/unlock`);
-      notify(`${u.name} unlocked`);
+      await api.post(`/users/${unlocking.id}/unlock`);
+      notify(`${unlocking.name} unlocked`);
+      setUnlocking(null);
       load();
     } catch (err) {
       notify(errorMessage(err), 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -153,7 +158,7 @@ export default function UsersPage() {
                         )}
                         <Tooltip title="Reset password"><IconButton size="small" onClick={() => setResetting(u)}><KeyIcon fontSize="small" /></IconButton></Tooltip>
                         {u.is_locked && (
-                          <Tooltip title="Unlock"><IconButton size="small" color="error" onClick={() => unlock(u)}><LockOpenIcon fontSize="small" /></IconButton></Tooltip>
+                          <Tooltip title="Unlock"><IconButton size="small" color="error" onClick={() => setUnlocking(u)}><LockOpenIcon fontSize="small" /></IconButton></Tooltip>
                         )}
                       </>
                     )}
@@ -190,6 +195,15 @@ export default function UsersPage() {
         busy={busy}
         onConfirm={disable}
         onClose={() => setDisabling(null)}
+      />
+      <ConfirmDialog
+        open={!!unlocking}
+        title="Unlock user"
+        message={`${unlocking?.name} was locked after too many wrong passwords. Unlock now so they can log in again? Make sure it really is them trying to log in.`}
+        confirmText="Unlock"
+        busy={busy}
+        onConfirm={unlock}
+        onClose={() => setUnlocking(null)}
       />
     </>
   );

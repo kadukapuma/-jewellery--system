@@ -4,14 +4,14 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requireAdmin, requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
-import { idSchema, optionalEmail, optionalText, passwordSchema } from '../../utils/validation.js';import { writeAudit } from '../../utils/audit.js';
+import { idSchema, optionalEmail, optionalPhone, optionalText, passwordSchema } from '../../utils/validation.js';import { writeAudit } from '../../utils/audit.js';
 
 const router = Router();
 
 const baseFields = {
   name: z.string().trim().min(1, 'Name is required').max(100),
   email: optionalEmail,
-  phone: optionalText(30),
+  phone: optionalPhone,
   role_id: z.coerce.number({ error: 'Select a role' }).int().positive('Select a role'),
   // Works in the reporting database (owner's copy filled at day end) instead of the real one.
   use_reporting_db: z.boolean().default(false),

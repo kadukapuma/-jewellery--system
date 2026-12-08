@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
-import { optionalText } from '../../utils/validation.js';
+import { optionalNic, optionalPhone, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { binRecord } from '../../utils/recycleBin.js';
 import { adminApproval } from '../../utils/changeGuard.js';
@@ -12,8 +12,8 @@ const router = Router();
 
 const customerSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(150),
-  phone: optionalText(30),
-  nic: optionalText(20),
+  phone: optionalPhone,
+  nic: optionalNic,
   address: optionalText(255),
   credit_limit: z.coerce.number().min(0, 'Cannot be negative').max(1e12).default(0),
   opening_balance: z.coerce.number().min(-1e12).max(1e12).default(0),

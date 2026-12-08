@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
-import { optionalEmail, optionalText } from '../../utils/validation.js';
+import { optionalEmail, optionalNic, optionalPhone, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { binRecord } from '../../utils/recycleBin.js';
 import { adminApproval } from '../../utils/changeGuard.js';
@@ -14,8 +14,8 @@ const router = Router();
 const salesmanSchema = z.object({
   code: optionalText(30),
   name: z.string().trim().min(1, 'Name is required').max(150),
-  phone: optionalText(30),
-  nic: optionalText(30),
+  phone: optionalPhone,
+  nic: optionalNic,
   email: optionalEmail,
   address: optionalText(255),
   commission_percent: z.coerce.number().min(0, 'Cannot be negative').max(100, 'Cannot exceed 100%').default(0),
