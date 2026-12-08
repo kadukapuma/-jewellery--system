@@ -42,7 +42,10 @@ import TodayIcon from '@mui/icons-material/TodayOutlined';
 
 import { useAuth } from '../auth/AuthContext';
 import { TODAY_PERMS } from '../pages/today/todayModules';
-import { gold, stone } from '../theme';
+import { gold, goldHex, stone, night } from '../theme';
+import { useColorMode } from '../ColorMode';
+import LightModeIcon from '@mui/icons-material/LightModeOutlined';
+import DarkModeIcon from '@mui/icons-material/DarkModeOutlined';
 
 // Helper to render icon whether passed as a component or element
 function renderNavIcon(IconComp, props = {}) {
@@ -920,6 +923,9 @@ export default function Layout() {
   const navigate = useNavigate();
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
+  const { mode, toggle: toggleMode } = useColorMode();
+  const isDark = mode === 'dark';
+  const chipBorder = isDark ? night.line : stone[200];
 
   // Mobile drawer open state
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -938,7 +944,7 @@ export default function Layout() {
   const currentSidebarWidth = desktopCollapsed ? 76 : 260;
 
   return (
-    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: '#FFFFFF' }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh', bgcolor: 'background.default' }}>
       {/* --- DESKTOP FLOATING SIDEBAR --- */}
       {isDesktop && (
         <Box
@@ -1030,16 +1036,27 @@ export default function Layout() {
             <IconButton
               aria-label="Open menu"
               onClick={() => setMobileOpen(true)}
-              sx={{ border: `1px solid ${stone[200]}` }}
+              sx={{ border: `1px solid ${chipBorder}` }}
             >
               <MenuIcon />
             </IconButton>
           )}
 
           {/* Logo in header */}
-          <AureonLogo size={34} />
+          <AureonLogo size={34} tone={isDark ? 'dark' : undefined} />
 
           <Box sx={{ flexGrow: 1 }} />
+
+          {/* Light / dark mode */}
+          <Tooltip title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+            <IconButton
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleMode}
+              sx={{ width: 44, height: 44, bgcolor: isDark ? night.surface : stone[50], border: `1px solid ${chipBorder}`, color: isDark ? gold[300] : 'text.primary' }}
+            >
+              {isDark ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
+            </IconButton>
+          </Tooltip>
 
           {/* Account Profile Badge in Header */}
           <Box
@@ -1049,14 +1066,15 @@ export default function Layout() {
               gap: 1.5,
               p: 0.5,
               pr: { xs: 0.5, sm: 0.75 },
-              bgcolor: stone[50],
+              bgcolor: isDark ? night.surface : stone[50],
+              border: isDark ? `1px solid ${night.line}` : 'none',
               borderRadius: 999,
             }}
           >
             <Avatar
               sx={{
-                bgcolor: gold[200],
-                color: gold[800],
+                bgcolor: isDark ? goldHex[800] : goldHex[200],
+                color: isDark ? goldHex[100] : goldHex[800],
                 width: 40,
                 height: 40,
                 fontWeight: 700,
@@ -1077,7 +1095,7 @@ export default function Layout() {
             <IconButton
               aria-label="Account menu"
               onClick={(e) => setMenuAnchor(e.currentTarget)}
-              sx={{ bgcolor: '#fff', border: `1px solid ${stone[200]}` }}
+              sx={{ bgcolor: isDark ? night.raised : '#fff', border: `1px solid ${chipBorder}` }}
             >
               <SettingsIcon fontSize="small" />
             </IconButton>

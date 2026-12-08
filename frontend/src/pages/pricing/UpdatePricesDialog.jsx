@@ -122,7 +122,7 @@ export default function UpdatePricesDialog({ prices, gramsPerPound, onClose, onS
           {market?.status === 'success' ? (
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
               {market.karats.map((karat) => (
-                <Box key={karat.karat_id} sx={{ bgcolor: '#fff', borderRadius: '12px', px: 1.25, py: 0.75 }}>
+                <Box key={karat.karat_id} sx={{ bgcolor: 'background.paper', borderRadius: '12px', px: 1.25, py: 0.75 }}>
                   <Typography variant="caption" color="text.secondary">{karat.karat}</Typography>
                   <Typography sx={{ fontWeight: 600 }}>{formatMoney(karat.price_per_pound)} {market.currency}</Typography>
                   <Typography variant="caption" color="text.secondary">/ pound</Typography>

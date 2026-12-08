@@ -10,6 +10,7 @@ import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import api, { errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { ForceLight } from '../ColorMode';
 // The robot's own colours: glossy white body, dark visor, glowing green eyes and teal jetpack.
 export const robot = {
   body: '#F3F6F4',
@@ -456,6 +457,7 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
   }
 
   return (
+    <ForceLight bare>
     <Grow in={open} style={{ transformOrigin: 'bottom right' }} unmountOnExit={false}>
       <Paper
         elevation={12}
@@ -635,5 +637,6 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
         )}
       </Paper>
     </Grow>
+    </ForceLight>
   );
 }

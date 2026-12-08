@@ -8,6 +8,7 @@ import { formatDate, formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { PAYMENT_METHODS } from '../../utils/payments';
 import { REPAIR_STATUS } from './RepairsPage';
+import { ForceLight } from '../../ColorMode';
 
 // Only the slip is printed: everything else on the page is hidden while printing.
 const PRINT_CSS = `
@@ -68,7 +69,7 @@ export default function RepairSlipPage() {
       </Box>
       {location.state?.justCreated && <Alert severity="success" className="no-print" sx={{ mb: 2 }}>Repair saved. Print the slip and give it to the customer.</Alert>}
 
-      <Box id="repair-slip" sx={{ maxWidth: 560, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: 'divider', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
+      <ForceLight id="repair-slip" sx={{ maxWidth: 560, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: '#e5e5e5', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 2 }}>
           <Box>
             <Typography sx={{ fontSize: 20, fontWeight: 700 }}>{shop.shop_name}</Typography>
@@ -121,7 +122,7 @@ export default function RepairSlipPage() {
           <Box sx={{ flex: 1, borderTop: '1px solid #999', pt: 0.5 }}><Typography variant="caption">Customer signature</Typography></Box>
           <Box sx={{ flex: 1, borderTop: '1px solid #999', pt: 0.5, textAlign: 'right' }}><Typography variant="caption">For {shop.shop_name}</Typography></Box>
         </Box>
-      </Box>
+      </ForceLight>
     </>
   );
 }

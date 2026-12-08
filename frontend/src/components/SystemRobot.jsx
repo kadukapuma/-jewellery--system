@@ -8,6 +8,7 @@ import {
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import { stone } from '../theme';
 import HelpDeskChat, { robot } from './HelpDeskChat';
+import { ForceLight } from '../ColorMode';
 
 // Lazy-load Three.js 3D mascot component so the initial app bundle stays compact
 const RobotMascot = lazy(() => import('./robot-3d/RobotMascot'));
@@ -98,7 +99,7 @@ export default function SystemRobot() {
   };
 
   return (
-    <Box
+    <ForceLight
       sx={{
         position: 'fixed',
         bottom: 0,
@@ -241,6 +242,6 @@ export default function SystemRobot() {
           </Box>
         </Tooltip>
       </Box>
-    </Box>
+    </ForceLight>
   );
 }

@@ -1,6 +1,6 @@
 import { Box, Button, ButtonBase, Card, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
-import { ink, stone } from '../../theme';
+import { stone } from '../../theme';
 import { todayYmd } from '../../utils/payments';
 import TablePager, { usePagedRows } from '../../components/TablePager';
 
@@ -24,7 +24,7 @@ export function DateRangeBar({ range, onChange }) {
       <Box sx={{ display: 'flex', gap: 0.5, p: 0.5, bgcolor: stone[50], border: `1px solid ${stone[100]}`, borderRadius: 999, flexWrap: 'wrap' }}>
         {PRESETS.map((p) => (
           <ButtonBase key={p.key} onClick={() => { const [from, to] = p.range(); onChange({ from, to }); }}
-            sx={{ px: 1.75, height: 34, borderRadius: 999, fontWeight: 600, fontSize: 13, bgcolor: active === p.key ? ink : 'transparent', color: active === p.key ? '#fff' : ink }}>
+            sx={{ px: 1.75, height: 34, borderRadius: 999, fontWeight: 600, fontSize: 13, bgcolor: active === p.key ? 'text.primary' : 'transparent', color: active === p.key ? 'background.paper' : 'text.primary' }}>
             {p.label}
           </ButtonBase>
         ))}

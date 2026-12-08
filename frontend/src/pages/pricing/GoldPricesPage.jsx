@@ -14,7 +14,7 @@ import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import SectionCard from '../../components/SectionCard';
 import { formatAmount, formatDateTime, formatMoney, formatPercent, formatTime } from '../../utils/format';
-import { ink, stone } from '../../theme';
+import { stone } from '../../theme';
 import UpdatePricesDialog from './UpdatePricesDialog';
 import PriceHistoryChart from './PriceHistoryChart';
 import TablePager, { usePagedRows } from '../../components/TablePager';
@@ -211,7 +211,7 @@ export default function GoldPricesPage() {
               {PERIODS.map((p) => (
                 <ButtonBase key={p.days} onClick={() => setDays(p.days)}
                   sx={{ px: 1.75, height: 34, borderRadius: 999, fontWeight: 600, fontSize: 13,
-                    bgcolor: days === p.days ? ink : 'transparent', color: days === p.days ? '#fff' : ink }}>
+                    bgcolor: days === p.days ? 'text.primary' : 'transparent', color: days === p.days ? 'background.paper' : 'text.primary' }}>
                   {p.label}
                 </ButtonBase>
               ))}

@@ -13,7 +13,6 @@ import PageHeader from '../../components/PageHeader';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { useNotify } from '../../components/Notify';
 import { formatDate, formatMoney, formatTime } from '../../utils/format';
-import { ink } from '../../theme';
 import { MODULE_UI, STATUS_COLORS, valueLabel } from './todayModules';
 
 const linkedText = (linked) => linked.map((l) => `${l.count} ${l.module}`).join(', ');
@@ -206,10 +205,10 @@ export default function TodayModulePage() {
             {rows.length > 0 && (
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={canPost ? 6 : 5} sx={{ fontWeight: 600, color: ink }}>
+                  <TableCell colSpan={canPost ? 6 : 5} sx={{ fontWeight: 600, color: 'text.primary' }}>
                     Total{data.module.cancelled ? ` (${data.module.cancelled} cancelled not counted)` : ''}
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 600, color: ink }}>{formatMoney(data.module.total)}</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>{formatMoney(data.module.total)}</TableCell>
                   <TableCell colSpan={canPost ? 2 : 1} />
                 </TableRow>
               </TableFooter>

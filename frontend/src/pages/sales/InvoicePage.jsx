@@ -20,6 +20,7 @@ import { formatWeight } from '../../utils/pricing';
 import { METHOD_LABELS, PAYMENT_STATUS } from '../../utils/payments';
 import RecordActions from '../../components/RecordActions';
 import ReceivePaymentDialog from './ReceivePaymentDialog';
+import { ForceLight } from '../../ColorMode';
 
 // Only the bill is printed: everything else on the page is hidden while printing.
 const PRINT_CSS = `
@@ -128,7 +129,7 @@ export default function InvoicePage() {
       )}
       {cancelled && <Alert severity="warning" className="no-print" sx={{ mb: 2 }}>This bill was cancelled.</Alert>}
 
-      <Box id="invoice" sx={{ maxWidth: 820, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: 'divider', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
+      <ForceLight id="invoice" sx={{ maxWidth: 820, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: '#e5e5e5', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 2 }}>
           <Box>
             <Typography sx={{ fontSize: 22, fontWeight: 700 }}>{shop.shop_name}</Typography>
@@ -276,7 +277,7 @@ export default function InvoicePage() {
         <Box className="no-print" sx={{ mt: 1 }}>
           <Chip size="small" variant="outlined" label={cancelled ? 'Cancelled' : status.label} color={cancelled ? 'default' : status.color} />
         </Box>
-      </Box>
+      </ForceLight>
 
       {paying && <ReceivePaymentDialog sale={sale} onClose={() => setPaying(false)} onSaved={() => { setPaying(false); load(); }} />}
       {cancelling && <CancelSaleDialog sale={sale} onClose={() => setCancelling(false)} onDone={() => { setCancelling(false); load(); }} />}

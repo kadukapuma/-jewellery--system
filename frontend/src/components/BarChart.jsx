@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, useTheme } from '@mui/material';
 import { gold, ink, stone } from '../theme';
 
 const BAR = gold[600]; // validated against white: lightness, chroma, 3:1 contrast
@@ -7,9 +7,10 @@ const BAR = gold[600]; // validated against white: lightness, chroma, 3:1 contra
 // One series of bars with a hover tooltip. data: [{ key, label, value, detail? }]
 export default function BarChart({ data, height = 200, format = (v) => v, emptyText = 'No data in this period' }) {
   const [hover, setHover] = useState(null);
+  const dark = useTheme().palette.mode === 'dark';
   if (!data.length) {
     return (
-      <Box sx={{ height: 120, display: 'grid', placeItems: 'center', bgcolor: stone[50], borderRadius: '20px', color: 'text.secondary' }}>
+      <Box sx={{ height: 120, display: 'grid', placeItems: 'center', bgcolor: dark ? 'rgba(255,255,255,.04)' : stone[50], borderRadius: '20px', color: 'text.secondary' }}>
         <Typography variant="body2">{emptyText}</Typography>
       </Box>
     );
@@ -19,7 +20,7 @@ export default function BarChart({ data, height = 200, format = (v) => v, emptyT
 
   return (
     <Box sx={{ position: 'relative' }}>
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: data.length > 40 ? '2px' : 0.75, height, borderBottom: `1px solid ${stone[200]}` }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: data.length > 40 ? '2px' : 0.75, height, borderBottom: `1px solid ${dark ? 'rgba(255,255,255,.12)' : stone[200]}` }}>
         {data.map((d, i) => (
           <Box
             key={d.key}
@@ -31,7 +32,7 @@ export default function BarChart({ data, height = 200, format = (v) => v, emptyT
               sx={{
                 width: '100%', maxWidth: 28, borderRadius: '4px 4px 0 0',
                 height: `${Math.max(1.5, (d.value / max) * 100)}%`,
-                bgcolor: BAR, opacity: hover === null || hover === i ? 1 : 0.45, transition: 'opacity .1s',
+                bgcolor: dark ? gold[500] : BAR, opacity: hover === null || hover === i ? 1 : 0.45, transition: 'opacity .1s',
               }}
             />
           </Box>
@@ -48,7 +49,7 @@ export default function BarChart({ data, height = 200, format = (v) => v, emptyT
       {hover !== null && (
         <Box
           sx={{
-            position: 'absolute', top: 0, pointerEvents: 'none', bgcolor: ink, color: '#fff', borderRadius: '10px', px: 1.25, py: 0.75,
+            position: 'absolute', top: 0, pointerEvents: 'none', bgcolor: dark ? '#2A2320' : ink, color: '#fff', borderRadius: '10px', px: 1.25, py: 0.75,
             fontSize: 12, whiteSpace: 'nowrap', left: `${((hover + 0.5) / data.length) * 100}%`,
             transform: hover / data.length > 0.7 ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)',
           }}

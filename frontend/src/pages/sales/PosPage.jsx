@@ -369,7 +369,7 @@ export default function PosPage() {
                         onChange={(e) => setUnitPrice(l.item.id, e.target.value)}
                         error={l.problem?.level === 'error'}
                         slotProps={{ htmlInput: { step: 'any', style: { textAlign: 'right' } } }}
-                        sx={{ width: 144, '& .MuiOutlinedInput-root': l.problem?.level === 'warning' ? { bgcolor: '#FFF4E5' } : {} }}
+                        sx={{ width: 144, '& .MuiOutlinedInput-root': l.problem?.level === 'warning' ? { bgcolor: 'rgba(237,108,2,.12)' } : {} }}
                       />
                     ) : (
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatMoney(l.price.range.max)}</Typography>
@@ -558,7 +558,7 @@ export default function PosPage() {
                 <Typography variant="body2" sx={onGold}>Bill discount (Admin)</Typography>
                 <TextField type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0"
                   slotProps={{ htmlInput: { min: 0, step: 'any', style: { textAlign: 'right', padding: '4px 10px' } } }}
-                  sx={{ width: 120, '& .MuiOutlinedInput-root': { bgcolor: 'rgba(255,255,255,.95)' } }} />
+                  sx={{ width: 120, '& .MuiOutlinedInput-root': { bgcolor: 'rgba(255,255,255,.95)', color: '#1E1A14' } }} />
               </Box>
             )}
             {oldGoldUsed > 0 && (
