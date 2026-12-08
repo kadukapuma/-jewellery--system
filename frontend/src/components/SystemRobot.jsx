@@ -12,6 +12,12 @@ import HelpDeskChat, { robot } from './HelpDeskChat';
 // Lazy-load Three.js 3D mascot component so the initial app bundle stays compact
 const RobotMascot = lazy(() => import('./robot-3d/RobotMascot'));
 
+// The robot wears a Santa hat from 1 December to 6 January.
+function isChristmasSeason(date = new Date()) {
+  const m = date.getMonth();
+  return m === 11 || (m === 0 && date.getDate() <= 6);
+}
+
 export default function SystemRobot() {
   // Robot animation controller ref
   const robotControlRef = useRef({
@@ -227,6 +233,7 @@ export default function SystemRobot() {
                 interactive={true}
                 shadow={true}
                 autoWave={true}
+                santaHat={isChristmasSeason()}
                 control={robotControlRef}
                 style={{ width: '100%', height: 'auto' }}
               />
