@@ -15,10 +15,7 @@ import RoleEditorDialog from './RoleEditorDialog';
 import TablePager, { usePagedRows } from '../../components/TablePager';
 
 export default function RolesPage() {
-  const { user: me, can: canDo } = useAuth();
-  // Reporting system: the real roles are shown, but cannot be changed from here.
-  const viewOnly = !!me?.use_reporting_db;
-  const can = (...codes) => !viewOnly && canDo(...codes);
+  const { user: me, can } = useAuth();
   const notify = useNotify();
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -56,9 +53,9 @@ export default function RolesPage() {
 
   // A non-Admin cannot edit the role they belong to (server enforces this too).
   // Changing roles is Admin only (Danger Zone rule).
-  const canEdit = () => !viewOnly && me.is_super_admin;
+  const canEdit = () => me.is_super_admin;
 
-  const { pageRows, pager, startIndex } = usePagedRows(roles);
+  const { pageRows, pager } = usePagedRows(roles);
 
   return (
     <>
@@ -75,7 +72,6 @@ export default function RolesPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Role</TableCell>
                 <TableCell>Users</TableCell>
                 <TableCell>Permissions</TableCell>
@@ -84,9 +80,8 @@ export default function RolesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {pageRows.map((r, i) => (
+              {pageRows.map((r) => (
                 <TableRow key={r.id} hover>
-                  <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                   <TableCell>
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.name}</Typography>
@@ -103,7 +98,7 @@ export default function RolesPage() {
                     {canEdit(r) && (
                       <Tooltip title="Edit"><IconButton size="small" onClick={() => setEditing(r)}><EditIcon fontSize="small" /></IconButton></Tooltip>
                     )}
-                    {canEdit() && !r.is_system && (
+                    {me.is_super_admin && !r.is_system && (
                       <Tooltip title="Delete"><IconButton size="small" onClick={() => setDeleting(r)}><DeleteIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                   </TableCell>

@@ -36,8 +36,7 @@ function CancelExpenseDialog({ expense, onClose, onDone }) {
 }
 
 export default function ExpensesPage() {
-  const { can, user } = useAuth();
-  const onReportingDb = !!user?.use_reporting_db;
+  const { can } = useAuth();
   const notify = useNotify();
   const [categories, setCategories] = useState([]);
   const [filters, setFilters] = useState({ status: 'active', category_id: '', from: '', to: '' });
@@ -48,7 +47,6 @@ export default function ExpensesPage() {
   const [adding, setAdding] = useState(false);
   const [managing, setManaging] = useState(false);
   const [cancelling, setCancelling] = useState(null);
-  const [editing, setEditing] = useState(null); // reporting database: full edit
 
   const loadCategories = useCallback(() => {
     api.get('/expenses/categories').then((res) => setCategories(res.data)).catch(() => {});
@@ -106,7 +104,6 @@ export default function ExpensesPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Date</TableCell>
                 <TableCell>Expense</TableCell>
                 <TableCell>Category</TableCell>
@@ -118,9 +115,8 @@ export default function ExpensesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.expenses.map((e, i) => (
+              {data.expenses.map((e) => (
                 <TableRow key={e.id} hover sx={{ opacity: e.status === 'cancelled' ? 0.55 : 1 }}>
-                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(e.expense_date)}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>
                     {e.expense_no}
@@ -132,17 +128,16 @@ export default function ExpensesPage() {
                   <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(e.amount)}</TableCell>
                   <TableCell>{e.status === 'cancelled' ? <Chip size="small" label="Cancelled" /> : <Chip size="small" color="success" variant="outlined" label="Active" />}</TableCell>
                   <TableCell align="right">
-                    {can('expenses.cancel') && e.status === 'active' && !onReportingDb && (
+                    {can('expenses.cancel') && e.status === 'active' && (
                       <Tooltip title="Cancel expense"><IconButton size="small" onClick={() => setCancelling(e)}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                     <RecordActions record={e} label={e.expense_no} url={`/expenses/${e.id}`} module="expenses"
-                      fields={[{ name: 'reference_no', label: 'Reference no.' }, { name: 'notes', label: 'Notes' }]} onDone={load}
-                      reportingType="expense" onReportingEdit={() => setEditing(e)} />
+                      fields={[{ name: 'reference_no', label: 'Reference no.' }, { name: 'notes', label: 'Notes' }]} onDone={load} />
                   </TableCell>
                 </TableRow>
               ))}
               {!loading && !data.expenses.length && (
-                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No expenses found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No expenses found</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
@@ -152,7 +147,6 @@ export default function ExpensesPage() {
       </Card>
 
       {adding && <ExpenseDialog onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
-      {editing && <ExpenseDialog editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {managing && <ExpenseCategoriesDialog onClose={() => { setManaging(false); loadCategories(); load(); }} />}
       {cancelling && <CancelExpenseDialog expense={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); load(); }} />}
     </>

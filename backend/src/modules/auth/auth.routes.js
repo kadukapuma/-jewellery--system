@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { livePool as pool } from '../../config/db.js';
+import { pool } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { authenticate } from '../../middleware/auth.js';
 import { HttpError } from '../../utils/httpError.js';
@@ -17,8 +17,7 @@ const router = Router();
 // Profile for the app. needs_approval: this user's edits and deletes go to Admin (Danger Zone lock).
 async function clientProfile(userId) {
   const user = await getUserProfile(userId);
-  // Reporting users edit their copy directly: no Admin approval there.
-  return { ...user, needs_approval: !user.is_super_admin && !user.use_reporting_db && (await adminOnlyChanges()) };
+  return { ...user, needs_approval: !user.is_super_admin && (await adminOnlyChanges()) };
 }
 
 const loginSchema = z.object({

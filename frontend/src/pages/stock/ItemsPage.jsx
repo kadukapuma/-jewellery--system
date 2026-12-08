@@ -190,7 +190,6 @@ export default function ItemsPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 {canPrint && (
                   <TableCell padding="checkbox">
                     <Checkbox size="small" checked={pageAllSelected} onChange={togglePage} slotProps={{ input: { 'aria-label': 'Select page' } }} />
@@ -209,9 +208,8 @@ export default function ItemsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.items.map((i, n) => (
+              {data.items.map((i) => (
                 <TableRow key={i.id} hover selected={selected.has(i.id)}>
-                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + n + 1}</TableCell>
                   {canPrint && (
                     <TableCell padding="checkbox">
                       <Checkbox size="small" checked={selected.has(i.id)} onChange={() => toggle(i)} slotProps={{ input: { 'aria-label': `Select ${i.item_code}` } }} />
@@ -257,7 +255,7 @@ export default function ItemsPage() {
               ))}
               {!loading && !data.items.length && (
                 <TableRow>
-                  <TableCell colSpan={12} align="center" sx={{ py: 5, color: 'text.secondary' }}>
+                  <TableCell colSpan={11} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                     {filters.search ? `Nothing matches “${filters.search}”` : 'No items here yet'}
                   </TableCell>
                 </TableRow>

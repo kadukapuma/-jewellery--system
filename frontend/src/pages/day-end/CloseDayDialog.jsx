@@ -56,12 +56,7 @@ export default function CloseDayDialog({ date, cash, bank, onClose, onClosed }) 
     setBusy(true);
     try {
       const res = await api.post('/day-end/close', { date, counted_cash: countedValue, notes });
-      const sync = res.data.report_sync;
-      if (sync && !sync.ok) {
-        notify(`${formatDate(date)} closed, but copying to the reporting database failed: ${sync.errors[0] || 'unknown error'}`, 'warning');
-      } else {
-        notify(`${formatDate(date)} closed${sync ? ' and copied to the reporting database' : ''}`);
-      }
+      notify(`${formatDate(date)} closed`);
       onClosed(res.data);
     } catch (err) {
       setErrors(fieldErrors(err));

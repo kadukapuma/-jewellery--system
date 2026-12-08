@@ -568,9 +568,7 @@ function DayView({ data }) {
 
 export default function DayEndPage() {
   const { user, can } = useAuth();
-  // Closing and re-opening days only happens on the real database.
-  const onReportingDb = !!user?.use_reporting_db;
-  const isAdmin = !!user?.is_super_admin && !onReportingDb;
+  const isAdmin = !!user?.is_super_admin;
   const [date, setDate] = useState(todayYmd);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -596,7 +594,7 @@ export default function DayEndPage() {
 
   const closing = data?.date === date ? data.closing : null;
   const isClosed = closing?.status === 'closed';
-  const canClose = data && data.date === date && !data.is_future && !isClosed && !onReportingDb && can('day_end.close');
+  const canClose = data && data.date === date && !data.is_future && !isClosed && can('day_end.close');
 
   return (
     <>

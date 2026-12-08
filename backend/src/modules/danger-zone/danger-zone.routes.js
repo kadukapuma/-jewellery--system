@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { ZodError, z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
-import { blockInReporting } from '../../middleware/auth.js';
 import { optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { adminOnlyChanges, parseJson, replayChange } from '../../utils/changeGuard.js';
@@ -36,7 +35,7 @@ router.get('/settings', async (req, res) => {
   res.json({ admin_only_changes: await adminOnlyChanges() });
 });
 
-router.put('/settings', blockInReporting, async (req, res) => {
+router.put('/settings', async (req, res) => {
   const { admin_only_changes: on } = z.object({ admin_only_changes: z.boolean() }).parse(req.body);
   const before = await adminOnlyChanges();
   await pool.query(

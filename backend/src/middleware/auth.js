@@ -1,6 +1,5 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { livePool, reportPool, runWithPool } from '../config/db.js';
 import { HttpError } from '../utils/httpError.js';
 import { getUserProfile } from '../modules/auth/auth.service.js';
 
@@ -48,25 +47,4 @@ export function requirePermission(...codes) {
     if (req.user.is_super_admin || codes.some((c) => req.user.permissionSet.has(c))) return next();
     throw new HttpError(403, 'You do not have permission to do this');
   };
-}
-
-// Users ticked "Works in reporting database" run the rest of the request on the reporting copy.
-// Every `pool` query further down (route handlers, services, transactions) then goes there.
-export function useReportingDb(req, res, next) {
-  if (!req.user.use_reporting_db) return next();
-  if (!reportPool) throw new HttpError(503, 'The system is not available right now. Ask an Admin.');
-  runWithPool(reportPool, next);
-}
-
-// Users, roles and permissions: reporting users can look (at the real ones) but not change them.
-export function viewOnlyInReporting(req, res, next) {
-  if (!req.user.use_reporting_db) return next();
-  if (req.method !== 'GET') throw new HttpError(403, 'You do not have permission to do this');
-  runWithPool(livePool, next);
-}
-
-// Actions that only make sense on the real database (settings, day end close, ...).
-export function blockInReporting(req, res, next) {
-  if (req.user.use_reporting_db) throw new HttpError(403, 'You do not have permission to do this');
-  next();
 }

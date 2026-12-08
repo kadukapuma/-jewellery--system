@@ -12,7 +12,6 @@ import { heldByKaratText } from './heldGold';
 import { PAYMENT_METHODS } from '../../utils/payments';
 import GoldAdjustmentDialog from './GoldAdjustmentDialog';
 import CraftsmanPaymentDialog from './CraftsmanPaymentDialog';
-import { ReportingActions } from '../../components/RecordActions';
 import TablePager, { usePagedRows } from '../../components/TablePager';
 
 const GOLD_TYPES = {
@@ -26,8 +25,7 @@ const GOLD_TYPES = {
 };
 
 export default function CraftsmanAccountDialog({ craftsmanId, onClose, onChanged }) {
-  const { can, user } = useAuth();
-  const onReportingDb = !!user?.use_reporting_db;
+  const { can } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('gold');
@@ -136,9 +134,6 @@ export default function CraftsmanAccountDialog({ craftsmanId, onClose, onChanged
                     <TableCell>{e.ref}</TableCell>
                     <TableCell sx={{ color: 'text.secondary' }}>
                       {e.type === 'payment' ? PAYMENT_METHODS[e.detail?.split(' · ')[0]] + (e.detail?.includes(' · ') ? ` · ${e.detail.split(' · ')[1]}` : '') : e.type === 'repair_fee' ? `Repair · ${e.detail}` : e.detail}
-                      {onReportingDb && e.type === 'payment' && (
-                        <ReportingActions record={e} label={e.ref} type="craftsman_payment" onDone={changed} />
-                      )}
                     </TableCell>
                     <TableCell align="right">{e.amount > 0 ? formatMoney(e.amount) : ''}</TableCell>
                     <TableCell align="right">{e.amount < 0 ? formatMoney(-e.amount) : ''}</TableCell>

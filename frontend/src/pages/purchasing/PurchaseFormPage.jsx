@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Alert, Box, Button, Card, Grid, IconButton, InputAdornment, MenuItem, ToggleButton, ToggleButtonGroup, Tooltip,
   Typography,
@@ -8,7 +8,7 @@ import TextField from '../../components/TextField';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import SearchIcon from '@mui/icons-material/Search';
-import api, { errorMessage, fieldErrors, reportingSave } from '../../api/client';
+import api, { errorMessage, fieldErrors } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotify } from '../../components/Notify';
 import PageHeader from '../../components/PageHeader';
@@ -38,9 +38,6 @@ export default function PurchaseFormPage() {
   const { can } = useAuth();
   const notify = useNotify();
   const navigate = useNavigate();
-  // Reporting database: "Edit" on a purchase opens it here; saving changes that same purchase (number kept).
-  const editId = useLocation().state?.reportingEdit ?? null;
-  const [editing, setEditing] = useState(null);
   const [suppliers, setSuppliers] = useState([]);
   const [categories, setCategories] = useState([]);
   const [karats, setKarats] = useState([]);
@@ -62,33 +59,6 @@ export default function PurchaseFormPage() {
       .catch((err) => setError(errorMessage(err)));
     if (can('gold_prices.view')) api.get('/gold-prices/current').then((res) => setGoldPrices(res.data.prices)).catch(() => {});
   }, [can]);
-
-  // Edit: fill the form from the purchase. Items it brought in are entered again as new lines with
-  // their own codes (they are removed and made again); stock added to existing items stays "existing".
-  useEffect(() => {
-    if (!editId) return undefined;
-    let active = true;
-    api.get(`/purchases/${editId}`)
-      .then(async ({ data: p }) => {
-        const items = await Promise.all(p.lines.map((l) => api.get(`/items/${l.item_id}`).then((r) => r.data)));
-        if (!active) return;
-        setEditing(p);
-        setHead({ supplier_id: p.supplier_id, purchase_date: String(p.purchase_date).slice(0, 10), supplier_invoice_no: p.supplier_invoice_no || '', notes: p.notes || '' });
-        setLines(p.lines.map((l, i) => (l.created_item
-          ? {
-            ...newLine(), name: items[i].name, item_code: items[i].item_code, category_id: items[i].category_id, karat_id: items[i].karat_id,
-            net_weight_g: String(items[i].net_weight_g), wastage_g: String(items[i].wastage_g ?? ''), making_charge: String(items[i].making_charge ?? ''),
-            price_min_percent: items[i].price_min_percent ?? 0, price_max_percent: items[i].price_max_percent ?? 0,
-            qty: l.qty, purchase_price: String(l.purchase_price),
-          }
-          : { ...newLine(), mode: 'existing', item: items[i], lookup: items[i].item_code, qty: l.qty, purchase_price: String(l.purchase_price) })));
-        const paid = (p.payments || []).reduce((s, x) => s + Number(x.amount), 0);
-        const first = p.payments?.[0];
-        if (paid > 0) setPayment({ amount: String(Math.round(paid * 100) / 100), method: first.method, reference_no: first.reference_no || '', bank_account_id: first.bank_account_id || '' });
-      })
-      .catch((err) => active && setError(errorMessage(err)));
-    return () => { active = false; };
-  }, [editId]);
 
   // Final price of one unit of a new line at today's gold rate (null until it can be worked out).
   const lineFinal = (l) => {
@@ -168,12 +138,6 @@ export default function PurchaseFormPage() {
         : null,
     };
     try {
-      if (editing) {
-        await reportingSave('purchase', editing.id, { ...body, date: head.purchase_date });
-        notify(`Purchase ${editing.purchase_no} saved`);
-        navigate(`/purchases/${editing.id}`, { replace: true });
-        return;
-      }
       const res = await api.post('/purchases', body);
       notify(`Purchase ${res.data.purchase_no} saved`);
       navigate(`/purchases/${res.data.id}`, { replace: true, state: { justCreated: true } });
@@ -201,7 +165,7 @@ export default function PurchaseFormPage() {
   return (
     <>
       <PageHeader
-        title={editing ? `Edit ${editing.purchase_no}` : 'New purchase'}
+        title="New purchase"
         subtitle="Gold items and biscuits bought from a supplier. New items go straight into stock."
         actions={
           <Box sx={{ display: 'flex', gap: 1 }}>

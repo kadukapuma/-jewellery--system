@@ -17,7 +17,6 @@ import api, { errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotify } from '../../components/Notify';
 import PageHeader from '../../components/PageHeader';
-import { ReportingActions } from '../../components/RecordActions';
 import { formatDate, formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { todayYmd } from '../../utils/payments';
@@ -39,8 +38,7 @@ const TABS = [
 ];
 
 export default function RepairsPage() {
-  const { can, user } = useAuth();
-  const onReportingDb = !!user?.use_reporting_db;
+  const { can } = useAuth();
   const notify = useNotify();
   const navigate = useNavigate();
   const [filters, setFilters] = useState({ status: 'open', search: '' });
@@ -99,7 +97,6 @@ export default function RepairsPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Repair</TableCell>
                 <TableCell>Customer</TableCell>
                 <TableCell>Item & work</TableCell>
@@ -111,11 +108,10 @@ export default function RepairsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.repairs.map((r, i) => {
+              {data.repairs.map((r) => {
                 const late = r.promised_date && ['received', 'with_craftsman'].includes(r.status) && String(r.promised_date).slice(0, 10) < today;
                 return (
                   <TableRow key={r.id} hover>
-                    <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.repair_no}</Typography>
                       <Typography variant="caption" color="text.secondary">{formatDate(r.received_date)}</Typography>
@@ -161,8 +157,7 @@ export default function RepairsPage() {
                         <Button size="small" variant="outlined" startIcon={<PaymentsIcon />} onClick={() => open('pay', r)}>Receive</Button>
                       )}
                       <Tooltip title="Print slip"><IconButton size="small" onClick={() => navigate(`/repairs/${r.id}`)}><PrintIcon fontSize="small" /></IconButton></Tooltip>
-                      {onReportingDb && <ReportingActions record={r} label={r.repair_no} type="repair" onDone={load} />}
-                      {['received', 'with_craftsman'].includes(r.status) && !onReportingDb && can('repairs.cancel') && (
+                      {['received', 'with_craftsman'].includes(r.status) && can('repairs.cancel') && (
                         <Tooltip title="Cancel repair"><IconButton size="small" onClick={() => open('cancel', r)}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                       )}
                     </TableCell>
@@ -170,7 +165,7 @@ export default function RepairsPage() {
                 );
               })}
               {!loading && !data.repairs.length && (
-                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No repairs here</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No repairs here</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

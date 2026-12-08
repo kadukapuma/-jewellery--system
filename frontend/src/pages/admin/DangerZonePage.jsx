@@ -7,7 +7,6 @@ import WarningIcon from '@mui/icons-material/WarningAmberRounded';
 import api, { errorMessage } from '../../api/client';
 import { useNotify } from '../../components/Notify';
 import PageHeader from '../../components/PageHeader';
-import { useAuth } from '../../auth/AuthContext';
 import Dialog from '../../components/Dialog';
 import TextField from '../../components/TextField';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -361,7 +360,6 @@ function LogTab() {
 
 export default function DangerZonePage() {
   const notify = useNotify();
-  const onReportingDb = !!useAuth().user?.use_reporting_db; // the approval lock is a real-system setting
   const [tab, setTab] = useState('requests');
   const [pendingCount, setPendingCount] = useState(0);
   const [locked, setLocked] = useState(null);
@@ -398,7 +396,7 @@ export default function DangerZonePage() {
         </Box>
         {locked !== null && (
           <FormControlLabel
-            control={<Switch color="error" checked={locked} disabled={onReportingDb} onChange={(e) => (e.target.checked ? saveLock(true) : setConfirmUnlock(true))} />}
+            control={<Switch color="error" checked={locked} onChange={(e) => (e.target.checked ? saveLock(true) : setConfirmUnlock(true))} />}
             label={locked ? 'On' : 'Off'}
           />
         )}

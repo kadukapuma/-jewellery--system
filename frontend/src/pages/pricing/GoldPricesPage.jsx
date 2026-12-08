@@ -158,7 +158,7 @@ export default function GoldPricesPage() {
   const missingToday = prices.filter((p) => !p.is_today);
   const selected = prices.find((p) => p.karat_id === karatId);
 
-  const { pageRows, pager, startIndex } = usePagedRows(history);
+  const { pageRows, pager } = usePagedRows(history);
 
   return (
     <>
@@ -226,7 +226,6 @@ export default function GoldPricesPage() {
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                   <TableCell>Date & time</TableCell>
                   <TableCell align="right">Pound price</TableCell>
                   <TableCell align="right">Gram price</TableCell>
@@ -237,11 +236,10 @@ export default function GoldPricesPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {pageRows.map((h, i) => {
+                {pageRows.map((h) => {
                   const change = changeOf(h);
                   return (
                     <TableRow key={h.id} hover>
-                      <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(h.effective_at)}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(h.pound_price)}</TableCell>
                       <TableCell align="right">{formatMoney(h.gram_price)}</TableCell>
@@ -257,7 +255,7 @@ export default function GoldPricesPage() {
                   );
                 })}
                 {!historyLoading && !history.length && (
-                  <TableRow><TableCell colSpan={8} align="center" sx={{ py: 3, color: 'text.secondary' }}>No prices in this period</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} align="center" sx={{ py: 3, color: 'text.secondary' }}>No prices in this period</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>

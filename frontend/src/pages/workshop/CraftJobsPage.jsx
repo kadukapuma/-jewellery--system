@@ -44,8 +44,7 @@ function CancelJobDialog({ job, onClose, onDone }) {
 }
 
 export default function CraftJobsPage() {
-  const { can, user } = useAuth();
-  const onReportingDb = !!user?.use_reporting_db;
+  const { can } = useAuth();
   const notify = useNotify();
   const [craftsmen, setCraftsmen] = useState([]);
   const [filters, setFilters] = useState({ status: 'issued', craftsman_id: '', search: '' });
@@ -122,7 +121,6 @@ export default function CraftJobsPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Job</TableCell>
                 <TableCell>Craftsman</TableCell>
                 <TableCell>Making</TableCell>
@@ -134,11 +132,10 @@ export default function CraftJobsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.jobs.map((j, i) => {
+              {data.jobs.map((j) => {
                 const wastagePct = j.wastage_g !== null && Number(j.issued_weight_g) ? Math.round((j.wastage_g / j.issued_weight_g) * 10000) / 100 : null;
                 return (
                   <TableRow key={j.id} hover>
-                    <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{j.job_no}</Typography>
                       <Typography variant="caption" color="text.secondary">{formatDate(j.issue_date)}</Typography>
@@ -181,10 +178,10 @@ export default function CraftJobsPage() {
                       {j.status === 'issued' && can('craft_jobs.complete') && (
                         <Button size="small" variant="contained" startIcon={<DoneIcon />} onClick={() => setCompleting(j)}>Receive</Button>
                       )}
-                      {j.status === 'issued' && !onReportingDb && can('craft_jobs.delete') && (
+                      {j.status === 'issued' && can('craft_jobs.delete') && (
                         <Tooltip title="Cancel job"><IconButton size="small" onClick={() => setCancelling(j)}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                       )}
-                      <RecordActions record={j} label={j.job_no} url={`/craft-jobs/${j.id}`} module="craft_jobs" onDone={load} reportingType="craft_job" />
+                      <RecordActions record={j} label={j.job_no} url={`/craft-jobs/${j.id}`} module="craft_jobs" onDone={load} />
                       {j.status === 'completed' && j.item_id && can('tags.print') && (
                         <Tooltip title="Print tag"><IconButton size="small" onClick={() => printFinished(j.item_id)}><LabelIcon fontSize="small" /></IconButton></Tooltip>
                       )}
@@ -193,11 +190,11 @@ export default function CraftJobsPage() {
                 );
               })}
               {!loading && !data.jobs.length && (
-                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No jobs here</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No jobs here</TableCell></TableRow>
               )}
               {data.sums && data.jobs.length > 0 && (
                 <TableRow>
-                  <TableCell colSpan={4} sx={{ fontWeight: 600 }}>Total ({data.total})</TableCell>
+                  <TableCell colSpan={3} sx={{ fontWeight: 600 }}>Total ({data.total})</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatWeight(data.sums.issued_g)}</TableCell>
                   <TableCell />
                   <TableCell align="right" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{data.sums.wastage_g ? formatWeight(data.sums.wastage_g) : ''}</TableCell>

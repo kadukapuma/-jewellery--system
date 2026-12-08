@@ -6,7 +6,7 @@ import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
 import { PAYMENT_METHODS, checkPriceRange, dateSchema, gramsSchema, optionalText, priceRangeFields } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
-import { adminApproval, registered } from '../../utils/changeGuard.js';
+import { adminApproval } from '../../utils/changeGuard.js';
 import { moveToBin, snapshot } from '../../utils/recycleBin.js';
 import { nextDocumentNumber } from '../../utils/sequences.js';
 import { allocatePayment, applyAdvances, recomputePurchase } from '../supplier-payments/supplier-payments.service.js';
@@ -89,7 +89,7 @@ async function findPurchase(db, id) {
     [id],
   );
   const [payments] = await db.query(
-    `SELECT a.amount, sp.id AS payment_id, sp.payment_no, sp.payment_date, sp.method, sp.bank_account_id, sp.reference_no,
+    `SELECT a.amount, sp.id AS payment_id, sp.payment_no, sp.payment_date, sp.method, sp.reference_no,
             ${BANK_LABEL_SQL()} AS bank_account_label
      FROM supplier_payment_allocations a JOIN supplier_payments sp ON sp.id = a.payment_id
      ${BANK_JOIN_SQL('sp')}
@@ -138,7 +138,7 @@ router.get('/:id', requirePermission('purchases.view'), async (req, res) => {
   res.json(await findPurchase(pool, parseId(req.params.id)));
 });
 
-router.post('/', requirePermission('purchases.create'), registered('purchases.create', async (req, res) => {
+router.post('/', requirePermission('purchases.create'), async (req, res) => {
   const data = createSchema.parse(req.body);
   if (data.payment && !req.user.is_super_admin && !req.user.permissionSet.has('supplier_payments.create')) {
     throw new HttpError(403, 'You do not have permission to record supplier payments');
@@ -239,7 +239,7 @@ router.post('/', requirePermission('purchases.create'), registered('purchases.cr
   });
 
   res.status(201).json(await findPurchase(pool, id));
-}));
+});
 
 // A purchase can be removed only while nothing has happened to it yet: no payments,
 // and every item it brought in is still untouched in stock.

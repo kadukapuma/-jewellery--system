@@ -52,8 +52,7 @@ function CancelSaleDialog({ sale, correcting, onClose, onDone }) {
 
 export default function InvoicePage() {
   const { id } = useParams();
-  const { can, user } = useAuth();
-  const onReportingDb = !!user?.use_reporting_db;
+  const { can } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [sale, setSale] = useState(null);
@@ -99,25 +98,11 @@ export default function InvoicePage() {
         )}
         <RecordActions record={sale} label={sale.invoice_no} url={`/sales/${sale.id}`} module="sales"
           fields={[{ name: 'due_date', label: 'Credit due date', type: 'date' }, { name: 'notes', label: 'Notes' }]}
-          onDone={load} onDeleted={() => navigate('/sales', { replace: true })}
-          reportingType="sale" buttons
-          onReportingEdit={() => navigate('/pos', {
-            state: {
-              reportingEdit: {
-                id: sale.id,
-                invoice_no: sale.invoice_no,
-                date: String(sale.sale_date).slice(0, 10),
-                customer_id: sale.customer_id,
-                salesman_id: sale.salesman_id,
-                lines: sale.lines.map((l) => ({ item_id: l.item_id, qty: l.qty, unit_price: Math.round((Number(l.line_total) / l.qty) * 100) / 100 })),
-                payments: sale.payments.filter((p) => p.at_counter && p.method !== 'old_gold' && p.status !== 'cancelled'),
-              },
-            },
-          })} />
-        {!cancelled && !onReportingDb && can('sales.cancel') && can('sales.create') && (
+          onDone={load} onDeleted={() => navigate('/sales', { replace: true })} />
+        {!cancelled && can('sales.cancel') && can('sales.create') && (
           <Button startIcon={<EditNoteIcon />} onClick={() => setCorrecting(true)}>Correct bill</Button>
         )}
-        {!cancelled && !onReportingDb && can('sales.cancel') && <Button color="error" startIcon={<CancelIcon />} onClick={() => setCancelling(true)}>Cancel bill</Button>}
+        {!cancelled && can('sales.cancel') && <Button color="error" startIcon={<CancelIcon />} onClick={() => setCancelling(true)}>Cancel bill</Button>}
         <Button variant="contained" startIcon={<PrintIcon />} onClick={() => window.print()}>Print</Button>
       </Box>
 

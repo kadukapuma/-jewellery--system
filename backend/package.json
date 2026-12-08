@@ -10,8 +10,6 @@
     "db:fresh": "node --env-file=.env scripts/db-init.js --fresh",
     "db:migrate": "node --env-file=.env scripts/db-migrate.js",
     "db:seed": "node --env-file=.env scripts/seed-admin.js",
-    "report:setup": "node --env-file=.env scripts/report-db-setup.js",
-    "report:sync": "node --env-file=.env scripts/report-sync.js",
     "test": "node --test"
   },
   "dependencies": {

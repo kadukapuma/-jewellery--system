@@ -87,7 +87,6 @@ export default function SalesPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Date</TableCell>
                 <TableCell>Bill</TableCell>
                 <TableCell>Customer</TableCell>
@@ -99,9 +98,8 @@ export default function SalesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.sales.map((s, i) => (
+              {data.sales.map((s) => (
                 <TableRow key={s.id} hover onClick={() => navigate(`/sales/${s.id}`)} sx={{ cursor: 'pointer', opacity: s.status === 'cancelled' ? 0.55 : 1 }}>
-                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(s.sale_date)}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>{s.invoice_no}</TableCell>
                   <TableCell>
@@ -130,11 +128,11 @@ export default function SalesPage() {
                 </TableRow>
               ))}
               {!loading && !data.sales.length && (
-                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No bills found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No bills found</TableCell></TableRow>
               )}
               {data.sums && data.sales.length > 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} sx={{ fontWeight: 600 }}>Total ({data.total})</TableCell>
+                  <TableCell colSpan={5} sx={{ fontWeight: 600 }}>Total ({data.total})</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(data.sums.amount)}</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>{filters.status === 'completed' ? formatMoney(data.sums.balance) : ''}</TableCell>
                   <TableCell />

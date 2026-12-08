@@ -119,7 +119,6 @@ export default function StockMovementsPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Date</TableCell>
                 <TableCell>Item</TableCell>
                 <TableCell>What</TableCell>
@@ -130,11 +129,10 @@ export default function StockMovementsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.movements.map((m, i) => {
+              {data.movements.map((m) => {
                 const link = movementLink(m);
                 return (
                   <TableRow key={m.id} hover>
-                    <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(m.created_at)}</TableCell>
                     <TableCell sx={{ minWidth: 180 }}>
                       <Link component="button" variant="body2" sx={{ fontWeight: 600 }} onClick={() => setOpened({ id: m.item_id, item_code: m.item_code, name: m.item_name, karat_name: m.karat_name })}>
@@ -168,7 +166,7 @@ export default function StockMovementsPage() {
               })}
               {!loading && !data.movements.length && (
                 <TableRow>
-                  <TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No stock changes match these filters</TableCell>
+                  <TableCell colSpan={7} align="center" sx={{ py: 5, color: 'text.secondary' }}>No stock changes match these filters</TableCell>
                 </TableRow>
               )}
             </TableBody>

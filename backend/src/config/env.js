@@ -24,13 +24,6 @@ export const env = {
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'jewellery_system',
   },
-  // Second database for reporting users (filled at day end). Empty = feature off. Same server and DB user as above.
-  reportDbName: (process.env.REPORT_DB_NAME || '').trim(),
-  // The reporting system's login, kept in sync on every start (see services/reportUser.service.js).
-  reportUser: {
-    username: (process.env.REPORT_USERNAME || '').trim(),
-    password: process.env.REPORT_PASSWORD || '',
-  },
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',

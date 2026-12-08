@@ -50,12 +50,3 @@ export function withReason(reason) {
 }
 
 export default api;
-
-// Reporting database only: one-click delete and full edit of bills, receipts, payments, vouchers...
-// type: 'sale' | 'customer_payment' | 'supplier_payment' | 'expense' | 'cash_entry' | 'old_gold'
-//       | 'craftsman_payment' | 'purchase' | 'craft_job' | 'repair'
-export const reportingDelete = (type, id) => api.delete(`/reporting/records/${type}/${id}`);
-// body: the same form the record was made with, plus `date` (YYYY-MM-DD).
-export const reportingSave = (type, id, body) => api.put(`/reporting/records/${type}/${id}`, body);
-// Change the auto-made number (INV-000012, RCP-000003, ...).
-export const reportingRenumber = (type, id, number) => api.patch(`/reporting/records/${type}/${id}/number`, { number });

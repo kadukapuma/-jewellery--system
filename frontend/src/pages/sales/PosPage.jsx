@@ -9,7 +9,7 @@ import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import AddIcon from '@mui/icons-material/Add';
 import ListIcon from '@mui/icons-material/ManageSearch';
-import api, { errorMessage, reportingSave } from '../../api/client';
+import api, { errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotify } from '../../components/Notify';
 import { formatMoney } from '../../utils/format';
@@ -84,10 +84,7 @@ export default function PosPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const location = useLocation();
-  // Reporting database: "Edit" on a bill opens it here; saving changes that same bill (number kept).
-  const reportingEdit = location.state?.reportingEdit;
-  const correcting = location.state?.correcting || reportingEdit;
-  const [billDate, setBillDate] = useState(reportingEdit?.date || todayYmd());
+  const correcting = location.state?.correcting;
 
   // "Correct bill": the cancelled bill's items, prices and customer, ready to change and save as a new bill.
   useEffect(() => {
@@ -95,12 +92,7 @@ export default function PosPage() {
     let active = true;
     Promise.all([
       Promise.all(correcting.lines.map((l) => api.get(`/items/${l.item_id}`)
-        // When editing, the bill's own items count as in stock: they go back before the bill is made again.
-        .then((r) => ({
-          item: reportingEdit ? { ...r.data, status: 'in_stock', stock_qty: Number(r.data.stock_qty) + l.qty } : r.data,
-          qty: l.qty,
-          unitPrice: String(l.unit_price),
-        })))),
+        .then((r) => ({ item: r.data, qty: l.qty, unitPrice: String(l.unit_price) })))),
       correcting.customer_id ? api.get(`/customers/${correcting.customer_id}`).then((r) => r.data) : null,
       correcting.salesman_id ? api.get(`/salesmen/${correcting.salesman_id}`).then((r) => r.data) : null,
     ])
@@ -109,16 +101,11 @@ export default function PosPage() {
           setCart(items);
           setCustomer(cust);
           if (sm) setSalesman(sm);
-          if (reportingEdit?.payments?.length) {
-            setPayments(reportingEdit.payments.map((p) => ({
-              method: p.method, amount: String(p.amount), reference_no: p.reference_no || '', bank_account_id: p.bank_account_id || '',
-            })));
-          }
         }
       })
       .catch((err) => active && setError(errorMessage(err)));
     return () => { active = false; };
-  }, [correcting, reportingEdit]);
+  }, [correcting]);
 
   const lines = cart.map((c) => {
     const price = priceLine(c.item, c.qty, c.unitPrice);
@@ -218,10 +205,7 @@ export default function PosPage() {
     }
     setBusy(true);
     try {
-      const send = (body) => (reportingEdit
-        ? reportingSave('sale', reportingEdit.id, { ...body, date: billDate })
-        : api.post('/sales', body));
-      const res = await send({
+      const res = await api.post('/sales', {
         customer_id: customer?.id ?? null,
         salesman_id: salesman?.id ?? null,
         lines: lines.map((l) => ({ item_id: l.item.id, qty: l.qty, unit_price: l.price.sold })),
@@ -236,11 +220,6 @@ export default function PosPage() {
         use_advance: advanceUsed > 0,
         old_gold: oldGold.length ? { lines: linesBody(oldGold) } : null,
       });
-      if (reportingEdit) {
-        notify(`Bill ${reportingEdit.invoice_no} saved`);
-        navigate(`/sales/${reportingEdit.id}`, { replace: true });
-        return;
-      }
       notify(`Bill ${res.data.invoice_no} saved${oldGoldUsed > 0 ? ` · old gold ${formatMoney(oldGoldUsed)}` : ''}${advanceUsed > 0 ? ` · advance used ${formatMoney(advanceUsed)}` : ''}${res.data.change ? ` · give change ${formatMoney(res.data.change)}` : ''}`);
       navigate(`/sales/${res.data.id}`, { state: { justCreated: true, change: res.data.change } });
     } catch (err) {
@@ -294,18 +273,9 @@ export default function PosPage() {
         {(scanError || correcting) && (
           <Box sx={{ px: 2, pb: 1.5 }}>
             {scanError && <Alert severity="error" sx={{ py: 0 }}>{scanError}</Alert>}
-            {correcting && !reportingEdit && (
+            {correcting && (
               <Alert severity="info" sx={{ py: 0, mt: scanError ? 1 : 0 }}>
                 Correcting {correcting.invoice_no} (now cancelled). Fix the items, prices or customer, then save the new bill.
-              </Alert>
-            )}
-            {reportingEdit && (
-              <Alert severity="warning" sx={{ mt: scanError ? 1 : 0, alignItems: 'center' }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                  <span>Editing {reportingEdit.invoice_no}</span>
-                  <TextField label="Bill date" type="date" size="small" value={billDate} onChange={(e) => setBillDate(e.target.value)}
-                    slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 170 }} />
-                </Box>
               </Alert>
             )}
           </Box>

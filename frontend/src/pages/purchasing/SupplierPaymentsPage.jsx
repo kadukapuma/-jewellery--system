@@ -35,8 +35,7 @@ function CancelPaymentDialog({ payment, onClose, onDone }) {
 }
 
 export default function SupplierPaymentsPage() {
-  const { can, user } = useAuth();
-  const onReportingDb = !!user?.use_reporting_db;
+  const { can } = useAuth();
   const notify = useNotify();
   const navigate = useNavigate();
   const [suppliers, setSuppliers] = useState([]);
@@ -47,7 +46,6 @@ export default function SupplierPaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [cancelling, setCancelling] = useState(null);
-  const [editing, setEditing] = useState(null); // reporting database: full edit
   const [expanded, setExpanded] = useState(null);
 
   useEffect(() => {
@@ -106,7 +104,6 @@ export default function SupplierPaymentsPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Date</TableCell>
                 <TableCell>Payment</TableCell>
                 <TableCell>Supplier</TableCell>
@@ -118,9 +115,8 @@ export default function SupplierPaymentsPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.payments.flatMap((p, i) => [
+              {data.payments.flatMap((p) => [
                 <TableRow key={p.id} hover onClick={() => toggleDetails(p)} sx={{ cursor: 'pointer', opacity: p.status === 'cancelled' ? 0.6 : 1 }}>
-                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(p.payment_date)}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>{p.payment_no}</TableCell>
                   <TableCell>{p.supplier_name}</TableCell>
@@ -131,17 +127,16 @@ export default function SupplierPaymentsPage() {
                     {p.status === 'cancelled' ? <Chip size="small" label="Cancelled" /> : <Chip size="small" color="success" variant="outlined" label="Active" />}
                   </TableCell>
                   <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                    {can('supplier_payments.cancel') && p.status === 'active' && !onReportingDb && (
+                    {can('supplier_payments.cancel') && p.status === 'active' && (
                       <Tooltip title="Cancel payment"><IconButton size="small" onClick={() => setCancelling(p)}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                     <RecordActions record={p} label={p.payment_no} url={`/supplier-payments/${p.id}`} module="supplier_payments"
-                      fields={[{ name: 'reference_no', label: 'Reference no.' }, { name: 'cheque_date', label: 'Cheque date', type: 'date' }, { name: 'notes', label: 'Notes' }]} onDone={() => { setExpanded(null); load(); }}
-                      reportingType="supplier_payment" onReportingEdit={() => setEditing(p)} />
+                      fields={[{ name: 'reference_no', label: 'Reference no.' }, { name: 'cheque_date', label: 'Cheque date', type: 'date' }, { name: 'notes', label: 'Notes' }]} onDone={() => { setExpanded(null); load(); }} />
                   </TableCell>
                 </TableRow>,
                 expanded?.id === p.id && (
                   <TableRow key={`${p.id}-d`}>
-                    <TableCell colSpan={9} sx={{ bgcolor: 'action.hover' }}>
+                    <TableCell colSpan={8} sx={{ bgcolor: 'action.hover' }}>
                       {expanded.allocations.length ? (
                         expanded.allocations.map((a) => (
                           <Typography key={a.purchase_id} variant="body2">
@@ -158,7 +153,7 @@ export default function SupplierPaymentsPage() {
                 ),
               ].filter(Boolean))}
               {!loading && !data.payments.length && (
-                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No payments found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No payments found</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
@@ -168,7 +163,6 @@ export default function SupplierPaymentsPage() {
       </Card>
 
       {adding && <SupplierPaymentDialog onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
-      {editing && <SupplierPaymentDialog editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setExpanded(null); load(); }} />}
       {cancelling && <CancelPaymentDialog payment={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); setExpanded(null); load(); }} />}
     </>
   );

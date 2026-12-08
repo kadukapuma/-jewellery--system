@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert, Button, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Switch, Typography,
+  Alert, Button, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Switch,
 } from '@mui/material';
 import Dialog from '../../components/Dialog';
 import FormSection from '../../components/FormSection';
@@ -22,7 +22,6 @@ export default function UserFormDialog({ user, onClose, onSaved }) {
     phone: user?.phone || '',
     role_id: user?.role_id || '',
     is_active: user?.is_active ?? true,
-    use_reporting_db: user?.use_reporting_db ?? false,
     password: '',
     confirm: '',
   });
@@ -66,7 +65,7 @@ export default function UserFormDialog({ user, onClose, onSaved }) {
     if (Object.keys(problems).length) return;
     setBusy(true);
     setErrors({});
-    const body = { name: form.name, email: form.email, phone: form.phone, role_id: form.role_id, use_reporting_db: form.use_reporting_db };
+    const body = { name: form.name, email: form.email, phone: form.phone, role_id: form.role_id };
     try {
       if (isNew) {
         await api.post('/users', { ...body, username: form.username, password: form.password });
@@ -115,25 +114,6 @@ export default function UserFormDialog({ user, onClose, onSaved }) {
                 control={<Switch checked={form.is_active} disabled={isSelf} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />}
                 label={form.is_active ? 'Active' : 'Disabled'}
               />
-            </Grid>
-          )}
-          {me.is_super_admin && (
-            <Grid size={{ xs: 12 }}>
-              <FormControlLabel
-                control={(
-                  <Switch
-                    checked={form.use_reporting_db}
-                    disabled={isSelf}
-                    onChange={(e) => setForm({ ...form, use_reporting_db: e.target.checked })}
-                  />
-                )}
-                label="Works in reporting database"
-              />
-              <Typography variant="caption" color="text.secondary" component="div">
-                {isSelf
-                  ? 'You cannot move your own account to the reporting database.'
-                  : 'When this user logs in they work on the reporting copy (filled at day end). Their edits and deletes never change the real data.'}
-              </Typography>
             </Grid>
           )}
           {isNew && (

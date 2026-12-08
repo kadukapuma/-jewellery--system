@@ -64,7 +64,7 @@ export default function CraftsmenPage() {
     }
   };
 
-  const { pageRows, pager, startIndex } = usePagedRows(craftsmen);
+  const { pageRows, pager } = usePagedRows(craftsmen);
 
   return (
     <>
@@ -92,7 +92,6 @@ export default function CraftsmenPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Craftsman</TableCell>
                 <TableCell align="right">Jobs open</TableCell>
                 <TableCell align="right">Gold held</TableCell>
@@ -103,9 +102,8 @@ export default function CraftsmenPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {pageRows.map((c, i) => (
+              {pageRows.map((c) => (
                 <TableRow key={c.id} hover>
-                  <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.phone}</Typography>
@@ -139,7 +137,7 @@ export default function CraftsmenPage() {
                 </TableRow>
               ))}
               {!loading && !craftsmen.length && (
-                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary' }}>No craftsmen yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>No craftsmen yet</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

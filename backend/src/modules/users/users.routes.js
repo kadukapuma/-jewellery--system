@@ -13,8 +13,6 @@ const baseFields = {
   email: optionalEmail,
   phone: optionalText(30),
   role_id: z.coerce.number({ error: 'Select a role' }).int().positive('Select a role'),
-  // Works in the reporting database (owner's copy filled at day end) instead of the real one.
-  use_reporting_db: z.boolean().default(false),
 };
 
 const createSchema = z.object({
@@ -38,7 +36,7 @@ const overridesSchema = z.object({
 
 const USER_COLUMNS = `
   u.id, u.name, u.username, u.email, u.phone, u.role_id, r.name AS role_name, r.is_super_admin,
-  u.is_active, u.must_change_password, u.use_reporting_db, u.last_login_at, u.locked_until,
+  u.is_active, u.must_change_password, u.last_login_at, u.locked_until,
   (u.locked_until IS NOT NULL AND u.locked_until > NOW()) AS is_locked, u.created_at`;
 
 function toUser(row) {
@@ -47,7 +45,6 @@ function toUser(row) {
     is_super_admin: !!row.is_super_admin,
     is_active: !!row.is_active,
     must_change_password: !!row.must_change_password,
-    use_reporting_db: !!row.use_reporting_db,
     is_locked: !!row.is_locked,
   };
 }
@@ -92,14 +89,13 @@ router.post('/', requirePermission('users.create'), async (req, res) => {
   const data = createSchema.parse(req.body);
   const role = await findRole(pool, data.role_id);
   guardSuperAdmin(req, role.is_super_admin);
-  if (data.use_reporting_db && !req.user.is_super_admin) throw new HttpError(403, 'Only Admin can set the reporting database');
 
   const hash = await bcrypt.hash(data.password, 10);
   const id = await withTransaction(async (conn) => {
     const [result] = await conn.query(
-      `INSERT INTO users (name, username, email, phone, password_hash, role_id, must_change_password, use_reporting_db, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-      [data.name, data.username, data.email, data.phone, hash, data.role_id, data.use_reporting_db ? 1 : 0, req.user.id],
+      `INSERT INTO users (name, username, email, phone, password_hash, role_id, must_change_password, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+      [data.name, data.username, data.email, data.phone, hash, data.role_id, req.user.id],
     );
     const { password, ...logged } = data;
     await writeAudit(conn, req, { action: 'create', table: 'users', recordId: result.insertId, newValues: logged });
@@ -119,20 +115,16 @@ router.put('/:id', requireAdmin, requirePermission('users.edit'), async (req, re
 
     if (id === req.user.id && !data.is_active) throw new HttpError(400, 'You cannot disable your own account');
     if (id === req.user.id && data.role_id !== before.role_id) throw new HttpError(400, 'You cannot change your own role');
-    // Reporting users cannot open the Users page, so switching yourself would lock you out of it.
-    if (id === req.user.id && data.use_reporting_db !== before.use_reporting_db) {
-      throw new HttpError(400, 'You cannot move your own account to the reporting database');
-    }
 
-    await conn.query('UPDATE users SET name = ?, email = ?, phone = ?, role_id = ?, is_active = ?, use_reporting_db = ? WHERE id = ?', [
-      data.name, data.email, data.phone, data.role_id, data.is_active ? 1 : 0, data.use_reporting_db ? 1 : 0, id,
+    await conn.query('UPDATE users SET name = ?, email = ?, phone = ?, role_id = ?, is_active = ? WHERE id = ?', [
+      data.name, data.email, data.phone, data.role_id, data.is_active ? 1 : 0, id,
     ]);
     await ensureAnAdminRemains(conn);
     await writeAudit(conn, req, {
       action: 'update',
       table: 'users',
       recordId: id,
-      oldValues: { name: before.name, email: before.email, phone: before.phone, role_id: before.role_id, is_active: before.is_active, use_reporting_db: before.use_reporting_db },
+      oldValues: { name: before.name, email: before.email, phone: before.phone, role_id: before.role_id, is_active: before.is_active },
       newValues: data,
     });
   });

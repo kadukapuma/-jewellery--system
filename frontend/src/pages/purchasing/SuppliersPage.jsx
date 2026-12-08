@@ -72,7 +72,7 @@ export default function SuppliersPage() {
     }
   };
 
-  const { pageRows, pager, startIndex } = usePagedRows(filtered);
+  const { pageRows, pager } = usePagedRows(filtered);
 
   return (
     <>
@@ -104,7 +104,6 @@ export default function SuppliersPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Supplier</TableCell>
                 <TableCell>Credit</TableCell>
                 <TableCell>Last purchase</TableCell>
@@ -114,9 +113,8 @@ export default function SuppliersPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {pageRows.map((s, i) => (
+              {pageRows.map((s) => (
                 <TableRow key={s.id} hover>
-                  <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{[s.phone, s.email].filter(Boolean).join(' · ')}</Typography>
@@ -148,7 +146,7 @@ export default function SuppliersPage() {
                 </TableRow>
               ))}
               {!loading && !filtered.length && (
-                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>No suppliers yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No suppliers yet</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

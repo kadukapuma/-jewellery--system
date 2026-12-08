@@ -43,8 +43,7 @@ function CancelEntryDialog({ entry, onClose, onDone }) {
 }
 
 export default function CashBankPage() {
-  const { can, user } = useAuth();
-  const onReportingDb = !!user?.use_reporting_db;
+  const { can } = useAuth();
   const notify = useNotify();
   const [balances, setBalances] = useState(null);
   const [status, setStatus] = useState('active');
@@ -54,7 +53,6 @@ export default function CashBankPage() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [cancelling, setCancelling] = useState(null);
-  const [editing, setEditing] = useState(null); // reporting database: full edit
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -136,7 +134,6 @@ export default function CashBankPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Date</TableCell>
                 <TableCell>Entry</TableCell>
                 <TableCell>Type</TableCell>
@@ -148,9 +145,8 @@ export default function CashBankPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.entries.map((e, i) => (
+              {data.entries.map((e) => (
                 <TableRow key={e.id} hover sx={{ opacity: e.status === 'cancelled' ? 0.55 : 1 }}>
-                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(e.entry_date)}</TableCell>
                   <TableCell sx={{ fontWeight: 600 }}>
                     {e.entry_no}
@@ -162,18 +158,17 @@ export default function CashBankPage() {
                   <TableCell>{e.created_by_name}</TableCell>
                   <TableCell>{e.status === 'cancelled' ? <Chip size="small" label="Cancelled" /> : <Chip size="small" color="success" variant="outlined" label="Active" />}</TableCell>
                   <TableCell align="right">
-                    {can('cash_entries.cancel') && e.status === 'active' && !onReportingDb && (
+                    {can('cash_entries.cancel') && e.status === 'active' && (
                       <Tooltip title="Cancel entry"><IconButton size="small" onClick={() => setCancelling(e)}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                     <RecordActions record={e} label={e.entry_no} url={`/finance/cash-entries/${e.id}`} module="cash_entries"
-                      fields={[{ name: 'notes', label: 'Notes' }]} onDone={load}
-                      reportingType="cash_entry" onReportingEdit={() => setEditing(e)} />
+                      fields={[{ name: 'notes', label: 'Notes' }]} onDone={load} />
                   </TableCell>
                 </TableRow>
               ))}
               {!loading && !data.entries.length && (
                 <TableRow>
-                  <TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>
+                  <TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                     No entries yet. Start with an opening balance for cash in hand and for the bank.
                   </TableCell>
                 </TableRow>
@@ -186,7 +181,6 @@ export default function CashBankPage() {
       </Card>
 
       {adding && <CashEntryDialog balances={balances} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
-      {editing && <CashEntryDialog balances={balances} editing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {cancelling && <CancelEntryDialog entry={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); load(); }} />}
     </>
   );
