@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { Box, Typography } from '@mui/material';
-import { gold, ink, stone } from '../../theme';
+import { Box, Typography, useTheme } from '@mui/material';
+import { goldHex, ink, stoneHex } from '../../theme';
 import { formatAmount, formatDateTime, formatMoney } from '../../utils/format';
 
-const LINE = gold[600]; // validated: lightness, chroma and 3:1 contrast on white
+const LINE = goldHex[600]; // validated: lightness, chroma and 3:1 contrast on white
 const H = 220;
 const PAD = { top: 16, right: 12, bottom: 8, left: 12 };
 
@@ -15,6 +15,7 @@ function toTime(value) {
 // crosshair + tooltip on hover, min / max / latest labelled in text.
 export default function PriceHistoryChart({ rows, karat }) {
   const boxRef = useRef(null);
+  const dark = useTheme().palette.mode === 'dark';
   const [hover, setHover] = useState(null);
 
   const points = useMemo(
@@ -25,7 +26,7 @@ export default function PriceHistoryChart({ rows, karat }) {
 
   if (points.length < 2) {
     return (
-      <Box sx={{ height: 120, display: 'grid', placeItems: 'center', color: 'text.secondary', bgcolor: stone[50], borderRadius: '20px' }}>
+      <Box sx={{ height: 120, display: 'grid', placeItems: 'center', color: 'text.secondary', bgcolor: dark ? 'rgba(255,255,255,.04)' : stoneHex[50], borderRadius: '20px' }}>
         <Typography variant="body2">{points.length ? 'Only one price in this period — the chart needs at least two.' : 'No prices in this period.'}</Typography>
       </Box>
     );
@@ -86,11 +87,11 @@ export default function PriceHistoryChart({ rows, karat }) {
         <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: 'block' }}>
           {[0.25, 0.5, 0.75].map((f) => (
             <line key={f} x1={0} x2={W} y1={PAD.top + f * (H - PAD.top - PAD.bottom)} y2={PAD.top + f * (H - PAD.top - PAD.bottom)}
-              stroke={stone[100]} strokeWidth={1} vectorEffect="non-scaling-stroke" />
+              stroke={dark ? 'rgba(255,255,255,.08)' : stoneHex[100]} strokeWidth={1} vectorEffect="non-scaling-stroke" />
           ))}
-          <path d={d} fill="none" stroke={LINE} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <path d={d} fill="none" stroke={dark ? goldHex[300] : LINE} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           {hover && (
-            <line x1={(hover.px / 100) * W} x2={(hover.px / 100) * W} y1={0} y2={H} stroke={stone[400]} strokeWidth={1}
+            <line x1={(hover.px / 100) * W} x2={(hover.px / 100) * W} y1={0} y2={H} stroke={stoneHex[400]} strokeWidth={1}
               strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
           )}
         </svg>
@@ -99,7 +100,7 @@ export default function PriceHistoryChart({ rows, karat }) {
             sx={{
               position: 'absolute', top: 0, pointerEvents: 'none',
               left: `${hover.px}%`, transform: hover.px > 70 ? 'translateX(calc(-100% - 12px))' : 'translateX(12px)',
-              bgcolor: ink, color: '#fff', borderRadius: '12px', px: 1.5, py: 1, fontSize: 12, whiteSpace: 'nowrap',
+              bgcolor: dark ? '#2A2320' : ink, color: '#fff', borderRadius: '12px', px: 1.5, py: 1, fontSize: 12, whiteSpace: 'nowrap',
               boxShadow: '0 6px 18px rgba(0,0,0,.18)',
             }}
           >

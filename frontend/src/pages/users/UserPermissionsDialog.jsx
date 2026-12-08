@@ -78,7 +78,7 @@ export default function UserPermissionsDialog({ user, onClose }) {
           <TableBody>
             {groups.map((g) => [
               <TableRow key={g.module}>
-                <TableCell colSpan={4} sx={{ bgcolor: 'grey.100', fontWeight: 600 }}>{g.label}</TableCell>
+                <TableCell colSpan={4} sx={{ bgcolor: 'action.hover', fontWeight: 600 }}>{g.label}</TableCell>
               </TableRow>,
               ...g.items.map((p) => {
                 const fromRole = roleIds.has(p.id);

@@ -12,6 +12,7 @@ import { formatDate, formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { OLD_GOLD_MODES, OLD_GOLD_USAGE } from './OldGoldPage';
 import { CancelOldGoldDialog } from './OldGoldDialog';
+import { ForceLight } from '../../ColorMode';
 
 const PRINT_CSS = `
   @media print {
@@ -89,7 +90,7 @@ export default function OldGoldSlipPage() {
       )}
       {cancelled && receipt.cancel_reason && <Alert severity="warning" className="no-print" sx={{ mb: 2 }}>Cancelled: {receipt.cancel_reason}</Alert>}
 
-      <Box id="old-gold-slip" sx={{ maxWidth: 620, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: 'divider', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
+      <ForceLight id="old-gold-slip" sx={{ maxWidth: 620, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: '#e5e5e5', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 2 }}>
           <Box>
             <Typography sx={{ fontSize: 20, fontWeight: 700 }}>{shop.shop_name}</Typography>
@@ -164,7 +165,7 @@ export default function OldGoldSlipPage() {
           <Box sx={{ flex: 1, borderTop: '1px solid #999', pt: 0.5 }}><Typography variant="caption">Customer signature</Typography></Box>
           <Box sx={{ flex: 1, borderTop: '1px solid #999', pt: 0.5, textAlign: 'right' }}><Typography variant="caption">For {shop.shop_name}</Typography></Box>
         </Box>
-      </Box>
+      </ForceLight>
 
       {cancelling && <CancelOldGoldDialog receipt={receipt} onClose={() => setCancelling(false)} onDone={() => { setCancelling(false); load(); }} />}
     </>

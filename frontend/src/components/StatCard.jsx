@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Box, IconButton, Typography } from '@mui/material';
+import { Box, IconButton, Typography, useTheme } from '@mui/material';
 import NorthEastIcon from '@mui/icons-material/NorthEast';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
@@ -35,6 +35,9 @@ function Trend({ value, tone }) {
 
 export default function StatCard({ label, value, unit, note, trend, tone = 'gold', to, onClick }) {
   const navigate = useNavigate();
+  const theme = useTheme();
+  const pageBg = theme.palette.background.default;
+  const dark = theme.palette.mode === 'dark';
   const t = TONES[tone];
   const open = onClick || (to ? () => navigate(to) : null);
   const concave = { content: '""', position: 'absolute', width: CURVE, height: CURVE, bgcolor: 'transparent', pointerEvents: 'none' };
@@ -46,8 +49,8 @@ export default function StatCard({ label, value, unit, note, trend, tone = 'gold
         height: '100%',
         minHeight: 140,
         overflow: 'hidden', // keeps the white corner curves inside the card
-        '&::before': { ...concave, top: 0, right: NOTCH, borderTopRightRadius: CURVE, boxShadow: `${CURVE / 2}px -${CURVE / 2}px 0 ${CURVE / 2}px #fff` },
-        '&::after': { ...concave, top: NOTCH, right: 0, borderTopRightRadius: CURVE, boxShadow: `${CURVE / 2}px -${CURVE / 2}px 0 ${CURVE / 2}px #fff` },
+        '&::before': { ...concave, top: 0, right: NOTCH, borderTopRightRadius: CURVE, boxShadow: `${CURVE / 2}px -${CURVE / 2}px 0 ${CURVE / 2}px ${pageBg}` },
+        '&::after': { ...concave, top: NOTCH, right: 0, borderTopRightRadius: CURVE, boxShadow: `${CURVE / 2}px -${CURVE / 2}px 0 ${CURVE / 2}px ${pageBg}` },
       }}
     >
       <Box sx={{ bgcolor: t.bg, color: t.fg, borderRadius: '28px', p: 2.5, pr: 10, height: '100%', overflow: 'hidden' }}>
@@ -61,7 +64,7 @@ export default function StatCard({ label, value, unit, note, trend, tone = 'gold
       </Box>
       <Box
         sx={{
-          position: 'absolute', top: 0, right: 0, width: NOTCH, height: NOTCH, bgcolor: '#fff',
+          position: 'absolute', top: 0, right: 0, width: NOTCH, height: NOTCH, bgcolor: pageBg,
           borderBottomLeftRadius: CURVE, display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start',
         }}
       >
@@ -69,7 +72,7 @@ export default function StatCard({ label, value, unit, note, trend, tone = 'gold
           aria-label={`Open ${label}`}
           disabled={!open}
           onClick={open || undefined}
-          sx={{ width: 54, height: 54, border: `1px solid ${stone[200]}`, color: ink }}
+          sx={{ width: 54, height: 54, border: `1px solid ${dark ? 'rgba(255,255,255,.14)' : stone[200]}`, color: dark ? theme.palette.text.primary : ink }}
         >
           <NorthEastIcon fontSize="small" />
         </IconButton>
