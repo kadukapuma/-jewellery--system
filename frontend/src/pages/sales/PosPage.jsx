@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Alert, Box, Button, Card, Checkbox, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Table,
-  TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
+  Alert, Box, Button, Card, Checkbox, Divider, FormControlLabel, IconButton, InputAdornment, MenuItem, Typography,
 } from '@mui/material';
 import TextField from '../../components/TextField';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
@@ -19,6 +18,12 @@ import BankAccountPicker from '../../components/BankAccountPicker';
 import { needsBankAccount } from '../../utils/bankAccounts';
 import { freeQty, sellBlock } from '../../utils/stock';
 import { gold, stone } from '../../theme';
+import ClearIcon from '@mui/icons-material/Clear';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
+import PosCatalog from './PosCatalog';
+import PosCart from './PosCart';
 import CustomerPicker from './CustomerPicker';
 import SalesmanPicker from './SalesmanPicker';
 import ItemPickerDialog from './ItemPickerDialog';
@@ -69,6 +74,8 @@ export default function PosPage() {
   const notify = useNotify();
   const navigate = useNavigate();
   const scanRef = useRef(null);
+  const [checkout, setCheckout] = useState(false);
+  const cartRef = useRef(null);
   const [scan, setScan] = useState('');
   const [scanError, setScanError] = useState('');
   const [picking, setPicking] = useState(false);
@@ -146,6 +153,29 @@ export default function PosPage() {
   const balance = received < toPay ? round2(toPay - received) : 0;
   const rates = [...new Map(lines.map((l) => [l.item.karat_name, l.item.current_gram_price])).entries()];
 
+  const addToCart = (item) => {
+    const problem = sellBlock(item);
+    if (problem) {
+      setScanError(`${item.item_code}: ${problem}`);
+      return;
+    }
+    const limit = freeQty(item);
+    if (cart.some((c) => c.item.id === item.id && c.qty >= limit)) {
+      setScanError(`Only ${limit} of ${item.item_code} free to sell${item.reserved_qty > 0 ? ` (${item.reserved_qty} kept for customers)` : ''}`);
+      return;
+    }
+    setScanError('');
+    setCart((prev) => {
+      const existing = prev.find((c) => c.item.id === item.id);
+      if (existing) {
+        if (existing.qty >= limit) return prev;
+        return prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
+      }
+      return [...prev, { item, qty: 1, unitPrice: String(item.price_max_now) }];
+    });
+    setCheckout(false);
+  };
+
   const addItem = async () => {
     const code = scan.trim();
     if (!code) return;
@@ -153,19 +183,7 @@ export default function PosPage() {
     try {
       const res = await api.get(`/items/lookup/${encodeURIComponent(code)}`);
       const item = res.data;
-      const problem = sellBlock(item);
-      if (problem) throw new Error(`${item.item_code}: ${problem}`);
-      setCart((prev) => {
-        const existing = prev.find((c) => c.item.id === item.id);
-        if (existing) {
-          if (existing.qty >= freeQty(item)) {
-            setScanError(`Only ${freeQty(item)} of ${item.item_code} free to sell${item.reserved_qty > 0 ? ` (${item.reserved_qty} kept for customers)` : ''}`);
-            return prev;
-          }
-          return prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
-        }
-        return [...prev, { item, qty: 1, unitPrice: String(item.price_max_now) }];
-      });
+      addToCart(item);
       setScan('');
     } catch (err) {
       setScanError(err.response ? errorMessage(err) : err.message);
@@ -180,6 +198,7 @@ export default function PosPage() {
       ...items.filter((i) => !prev.some((c) => c.item.id === i.id)).map((item) => ({ item, qty: 1, unitPrice: String(item.price_max_now) })),
     ]);
     setPicking(false);
+    setCheckout(false);
     setScanError('');
     scanRef.current?.focus();
   };
@@ -254,345 +273,308 @@ export default function PosPage() {
 
   const canEditPrice = (l) => isAdmin || (canDiscount && l.price.range.min < l.price.range.max);
   const pieces = lines.reduce((s, l) => s + l.qty, 0);
-  const row = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 };
-  const onGold = { color: 'rgba(255,255,255,.8)' };
+  const row = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1 };
+  const creditRef = useRef(null);
 
   return (
-    // Desktop: fills the window, nothing scrolls the page. The items list and the side panel scroll inside.
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 400px' },
-        gap: 2.5,
-        height: { lg: 'calc(100vh - 212px)' }, // header ~96 + bottom padding 32 + footer ~72
-        minHeight: { lg: 560 },
-      }}
-    >
-      {/* ---------- Left: scan + items ---------- */}
-      <Card sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <Box sx={{ p: 2, pb: 1.5, display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
-          <Typography sx={{ fontWeight: 600, fontSize: 24, letterSpacing: -0.5, whiteSpace: 'nowrap', mr: 1 }}>New sale</Typography>
-          <TextField
-            inputRef={scanRef}
-            autoFocus
-            placeholder="Scan barcode or type item code, then Enter"
-            value={scan}
-            onChange={(e) => { setScan(e.target.value); setScanError(''); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } }}
-            error={!!scanError}
-            slotProps={{
-              input: {
-                startAdornment: <InputAdornment position="start"><QrCodeScannerIcon /></InputAdornment>,
-                endAdornment: <Button size="small" onClick={addItem}>Add</Button>,
-                sx: { fontSize: 16, height: 44 },
-              },
-            }}
-          />
-          <Button variant="contained" startIcon={<ListIcon />} onClick={() => setPicking(true)} sx={{ height: 44, flexShrink: 0, whiteSpace: 'nowrap' }}>
-            Select item
-          </Button>
-        </Box>
-        {(scanError || correcting) && (
-          <Box sx={{ px: 2, pb: 1.5 }}>
-            {scanError && <Alert severity="error" sx={{ py: 0 }}>{scanError}</Alert>}
-            {correcting && !reportingEdit && (
-              <Alert severity="info" sx={{ py: 0, mt: scanError ? 1 : 0 }}>
-                Correcting {correcting.invoice_no} (now cancelled). Fix the items, prices or customer, then save the new bill.
-              </Alert>
-            )}
-            {reportingEdit && (
-              <Alert severity="warning" sx={{ mt: scanError ? 1 : 0, alignItems: 'center' }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                  <span>Editing {reportingEdit.invoice_no}</span>
-                  <TextField label="Bill date" type="date" size="small" value={billDate} onChange={(e) => setBillDate(e.target.value)}
-                    slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 170 }} />
-                </Box>
-              </Alert>
-            )}
+    <Box sx={{ container: 'counter / inline-size' }}>
+      <Box sx={{
+        display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) clamp(400px, 37%, 460px)', gap: 2,
+        height: 'max(600px, calc(100dvh - 180px))',
+        '@container counter (max-width: 819px)': { gridTemplateColumns: 'minmax(0, 1fr)', height: 'auto' },
+      }}>
+        <Card sx={{
+          display: 'flex', flexDirection: 'column', minHeight: 0, borderRadius: '20px',
+          '@container counter (max-width: 819px)': { height: 'max(660px, 82dvh)' },
+        }}>
+          <Box sx={{ ...row, px: 2, pt: 1.5 }}>
+            <Typography component="h1" sx={{ fontSize: 21, fontWeight: 700, letterSpacing: -0.5 }}>New sale</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+              <Button size="small" startIcon={<ListIcon />} onClick={() => setPicking(true)} sx={{ px: 1 }}>Select items</Button>
+              <Button size="small" variant="outlined" onClick={() => cartRef.current?.scrollIntoView({ block: 'start' })}
+                sx={{ display: 'none', '@container counter (max-width: 819px)': { display: 'inline-flex', px: 1 } }}>Cart ({pieces})</Button>
+            </Box>
           </Box>
-        )}
-        <Divider />
-
-        <TableContainer sx={{ flex: 1, minHeight: { xs: 200, lg: 0 }, overflow: 'auto' }}>
-          <Table size="small" stickyHeader sx={{ '& td, & th': { verticalAlign: 'middle' } }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>Item</TableCell>
-                <TableCell align="center" sx={{ width: 80 }}>Qty</TableCell>
-                <TableCell align="right" sx={{ width: 130 }}>Weight</TableCell>
-                <TableCell align="right" sx={{ width: 120 }}>Discount</TableCell>
-                <TableCell align="right" sx={{ width: 160 }}>Price (each)</TableCell>
-                <TableCell align="right" sx={{ width: 130 }}>Total</TableCell>
-                <TableCell sx={{ width: 44 }} />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {lines.map((l) => (
-                <TableRow key={l.item.id} hover>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>{l.item.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {l.item.item_code} · {l.item.karat_name} · {formatMoney(l.item.current_gram_price)} / g
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="center">
-                    {freeQty(l.item) > 1 ? (
-                      <TextField type="number" value={l.qty} onChange={(e) => setQty(l.item.id, Number(e.target.value))}
-                        slotProps={{ htmlInput: { min: 1, max: freeQty(l.item), style: { textAlign: 'center' } } }} sx={{ width: 64 }} />
-                    ) : <Typography variant="body2">1</Typography>}
-                  </TableCell>
-                  <TableCell align="right">
-                    <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatWeight(l.price.billed)}</Typography>
-                    {l.price.wastage > 0 && (
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', whiteSpace: 'nowrap' }}>
-                        {l.price.net.toFixed(3)} + {l.price.wastage.toFixed(3)} w
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell align="right">
-                    {canEditPrice(l) ? (
-                      <TextField
-                        type="number"
-                        placeholder="0"
-                        value={l.discountText ?? (l.price.valid && l.price.sold < l.price.range.max ? String(round2(l.price.range.max - l.price.sold)) : '')}
-                        onChange={(e) => setLineDiscount(l.item.id, e.target.value)}
-                        error={l.problem?.level === 'error'}
-                        slotProps={{ htmlInput: { min: 0, step: 'any', style: { textAlign: 'right' } } }}
-                        sx={{ width: 104 }}
-                      />
-                    ) : <Typography variant="body2" color="text.secondary">—</Typography>}
-                  </TableCell>
-                  <TableCell align="right">
-                    {canEditPrice(l) ? (
-                      <TextField
-                        type="number"
-                        value={l.unitPrice}
-                        onChange={(e) => setUnitPrice(l.item.id, e.target.value)}
-                        error={l.problem?.level === 'error'}
-                        slotProps={{ htmlInput: { step: 'any', style: { textAlign: 'right' } } }}
-                        sx={{ width: 144, '& .MuiOutlinedInput-root': l.problem?.level === 'warning' ? { bgcolor: 'rgba(237,108,2,.12)' } : {} }}
-                      />
-                    ) : (
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatMoney(l.price.range.max)}</Typography>
-                    )}
-                    <Typography variant="caption" sx={{ display: 'block', whiteSpace: 'nowrap', color: l.problem ? `${l.problem.level}.main` : 'text.secondary' }}>
-                      {l.problem ? l.problem.text : l.price.range.min < l.price.range.max
-                        ? `${formatMoney(l.price.range.min)} – ${formatMoney(l.price.range.max)}`
-                        : 'Fixed price'}
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatMoney(l.price.total)}</Typography>
-                    {l.price.total < l.price.max && (
-                      <Typography variant="caption" color="success.main" sx={{ display: 'block' }}>− {formatMoney(l.price.max - l.price.total)}</Typography>
-                    )}
-                  </TableCell>
-                  <TableCell padding="checkbox">
-                    <Tooltip title="Remove"><IconButton size="small" onClick={() => setCart((p) => p.filter((c) => c.item.id !== l.item.id))}><DeleteIcon fontSize="small" /></IconButton></Tooltip>
-                  </TableCell>
-                </TableRow>
-              ))}
-              {!lines.length && (
-                <TableRow>
-                  <TableCell colSpan={7} align="center" sx={{ py: 8, color: 'text.secondary', borderBottom: 0 }}>
-                    <QrCodeScannerIcon sx={{ fontSize: 40, color: stone[300], display: 'block', mx: 'auto', mb: 1 }} />
-                    Scan an item, or use Select item, to start the bill
-                  </TableCell>
-                </TableRow>
+          <Box sx={{ p: 2, py: 1.5 }}>
+            <TextField
+              inputRef={scanRef}
+              autoFocus
+              placeholder="Scan or search"
+              value={scan}
+              onChange={(e) => { setScan(e.target.value); setScanError(''); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } }}
+              error={!!scanError}
+              slotProps={{
+                htmlInput: { 'aria-label': 'Scan barcode or search by code or name' },
+                input: {
+                  startAdornment: <InputAdornment position="start"><QrCodeScannerIcon /></InputAdornment>,
+                  endAdornment: scan && (
+                    <InputAdornment position="end">
+                      <IconButton size="small" aria-label="Clear search" onClick={() => { setScan(''); setScanError(''); scanRef.current?.focus(); }}>
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                      <Button size="small" onClick={addItem} disabled={!scan.trim()} sx={{ minWidth: 44, px: 1 }}>Add</Button>
+                    </InputAdornment>
+                  ),
+                  sx: { fontSize: 16, height: 44 },
+                },
+              }}
+            />
+          </Box>
+          {(scanError || correcting) && (
+            <Box sx={{ px: 2, pb: 1.5 }}>
+              {scanError && <Alert severity="error" sx={{ py: 0 }}>{scanError}</Alert>}
+              {correcting && !reportingEdit && (
+                <Alert severity="info" sx={{ py: 0, mt: scanError ? 1 : 0 }}>
+                  Correcting {correcting.invoice_no} (now cancelled). Fix the items, prices or customer, then save the new bill.
+                </Alert>
               )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-
-        <Divider />
-        <Box sx={{ ...row, px: 2, py: 1.25, bgcolor: stone[50], flexWrap: 'wrap' }}>
-          <Typography variant="caption" color="text.secondary">
-            {rates.length
-              ? `Rates: ${rates.map(([k, r]) => `${k} ${formatMoney(r)} / g`).join(' · ')} — fixed on the bill when you save`
-              : 'Prices follow today’s rate'}
-          </Typography>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-            {pieces} {pieces === 1 ? 'piece' : 'pieces'} · {formatMoney(afterLines)}
-          </Typography>
-        </Box>
-      </Card>
-
-      {/* ---------- Right: who, payment, total ---------- */}
-      <Card sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {/* Customer & salesman */}
-          <Box sx={{ display: 'grid', gap: 1.5 }}>
-            <CustomerPicker value={customer} onChange={(c) => { setCustomer(c); setUseAdvance(true); }} />
-            {customer && (
-              <Typography variant="caption" color="text.secondary" sx={{ mt: -0.75 }}>
-                {advance > 0 ? `Advance ${formatMoney(advance)} available` : customer.balance > 0 ? `Owes ${formatMoney(customer.balance)}` : 'No balance'}
-                {Number(customer.credit_limit) > 0 ? ` · credit limit ${formatMoney(customer.credit_limit)}` : ' · no credit'}
-              </Typography>
-            )}
-            {advance > 0 && (
-              <FormControlLabel
-                sx={{ mt: -1 }}
-                label={<Typography variant="body2">Use advance ({formatMoney(advance)})</Typography>}
-                control={<Checkbox size="small" checked={useAdvance} onChange={(e) => setUseAdvance(e.target.checked)} />}
-              />
-            )}
-            <SalesmanPicker value={salesman} onChange={setSalesman} />
-          </Box>
-
-          {/* Old Gold / Silver exchange */}
-          {can('old_gold.create') && oldGoldSetup && (
-            <Box sx={{ border: `1px solid ${stone[200]}`, borderRadius: '14px', px: 1.5, py: 1 }}>
-              <Box sx={row}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                  <RecyclingIcon fontSize="small" sx={{ color: gold[700] }} />
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>Old Gold / Silver</Typography>
-                  {oldGold.length > 0 && <Typography variant="body2" color="text.secondary">{formatMoney(oldGoldSum.value)}</Typography>}
-                </Box>
-                <Box sx={{ display: 'flex', flexShrink: 0 }}>
-                  {oldGold.length > 0 && <Button size="small" color="inherit" onClick={() => setOldGold([])}>Remove</Button>}
-                  <Button size="small" onClick={() => setEditingOldGold(true)}>{oldGold.length ? 'Change' : 'Add'}</Button>
-                </Box>
-              </Box>
-              {oldGold.map((l, i) => {
-                const p = priceOldGold(l, oldGoldSetup);
-                return (
-                  <Box key={i} sx={row}>
-                    <Typography variant="caption" color="text.secondary" noWrap>{l.description} · {p.karatName} · {formatWeight(p.net)}</Typography>
-                    <Typography variant="caption">{formatMoney(p.value)}</Typography>
+              {reportingEdit && (
+                <Alert severity="warning" sx={{ mt: scanError ? 1 : 0, alignItems: 'center' }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                    <span>Editing {reportingEdit.invoice_no}</span>
+                    <TextField label="Bill date" type="date" size="small" value={billDate} onChange={(e) => setBillDate(e.target.value)}
+                      slotProps={{ inputLabel: { shrink: true } }} sx={{ width: 170 }} />
                   </Box>
-                );
-              })}
-              {oldGoldExtra > 0 && (
-                <Alert severity={customer ? 'info' : 'warning'} sx={{ mt: 1, py: 0 }}>
-                  {customer
-                    ? `${formatMoney(oldGoldExtra)} more than the bill stays as ${customer.name}'s advance.`
-                    : `Worth ${formatMoney(oldGoldExtra)} more than the bill. Choose the customer to keep it as an advance.`}
                 </Alert>
               )}
             </Box>
           )}
-
-          {/* Payment */}
-          <Box>
-            <Box sx={{ ...row, mb: 1 }}>
-              <Typography sx={{ fontWeight: 600 }}>Payment</Typography>
-              <Box>
-                {payments.length < 4 && (
-                  <Button size="small" startIcon={<AddIcon />} onClick={() => setPayments((p) => [...p.map((x) => ({ ...x, auto: false })), newPayment('card')])}>Split</Button>
-                )}
-                <Button size="small" variant="outlined" onClick={() => setPayments([{ ...newPayment(), amount: toPay, auto: true }])} disabled={!toPay} sx={{ ml: 0.5 }}>Full cash</Button>
-              </Box>
+          <Box sx={{ px: 2, pt: 0.5, pb: 2 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 1.5 }}>
+              <CustomerPicker value={customer} onChange={(c) => { setCustomer(c); setUseAdvance(true); }} />
+              <SalesmanPicker value={salesman} onChange={setSalesman} />
             </Box>
-            <Box sx={{ display: 'grid', gap: 1 }}>
-              {payments.map((p, i) => (
-                <Box key={i} sx={{ display: 'grid', gridTemplateColumns: '130px 1fr 32px', gap: 1, alignItems: 'center', ...(p.method !== 'cash' ? { bgcolor: stone[50], borderRadius: '14px', p: 1 } : {}) }}>
-                  <TextField select value={p.method} onChange={(e) => setPayment(i, { method: e.target.value })}>
-                    {Object.entries(PAYMENT_METHODS).map(([v, label]) => <MenuItem key={v} value={v}>{label}</MenuItem>)}
-                  </TextField>
-                  <TextField type="number" placeholder="Amount" value={p.amount} onChange={(e) => setPayment(i, { amount: e.target.value })}
-                    slotProps={{ htmlInput: { min: 0, step: 'any', style: { textAlign: 'right' } } }} />
-                  <IconButton size="small" onClick={() => setPayments((prev) => (prev.length > 1 ? prev.filter((_, j) => j !== i) : [newPayment()]))}><DeleteIcon fontSize="small" /></IconButton>
-                  {p.method !== 'cash' && (
-                    <Box sx={{ gridColumn: '1 / 3', display: 'grid', gap: 1 }}>
-                      <BankAccountPicker label="Into account" value={p.bank_account_id || ''} onChange={(id) => setPayment(i, { bank_account_id: id })} />
-                      <TextField placeholder={p.method === 'card' ? 'Approval code' : 'Reference no.'} value={p.reference_no}
-                        onChange={(e) => setPayment(i, { reference_no: e.target.value })} />
+            {customer && (
+              <Box sx={{ ...row, mt: 1 }}>
+                <Typography variant="caption" color="text.secondary">
+                  {advance > 0 ? `Advance ${formatMoney(advance)} available` : customer.balance > 0 ? `Owes ${formatMoney(customer.balance)}` : 'No balance'}
+                  {Number(customer.credit_limit) > 0 ? ` · credit limit ${formatMoney(customer.credit_limit)}` : ' · no credit'}
+                </Typography>
+                {advance > 0 && (
+                  <FormControlLabel
+                    sx={{ my: -0.75, mr: 0 }}
+                    label={<Typography variant="body2">Use advance ({formatMoney(advance)})</Typography>}
+                    control={<Checkbox size="small" checked={useAdvance} onChange={(e) => setUseAdvance(e.target.checked)} />}
+                  />
+                )}
+              </Box>
+            )}
+          </Box>
+          <Divider />
+
+          <PosCatalog search={scan} cart={cart} onAdd={addToCart} onReset={() => { setScan(''); setScanError(''); }} />
+        </Card>
+
+        <Card ref={cartRef} sx={{
+          display: 'flex', flexDirection: 'column', minHeight: 0, containerType: 'inline-size', borderRadius: '20px',
+          fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere', scrollMarginTop: 90,
+        }}>
+          <Box sx={{ ...row, px: 2, py: 1.5, borderBottom: `1px solid ${stone[200]}` }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              {checkout ? (
+                <IconButton size="small" aria-label="Back to cart" onClick={() => setCheckout(false)}><ArrowBackIcon /></IconButton>
+              ) : <ShoppingBagOutlinedIcon sx={{ color: gold[800] }} />}
+              <Typography component="h2" sx={{ fontWeight: 700, fontSize: 19 }}>{checkout ? 'Checkout' : 'Cart'}</Typography>
+            </Box>
+            <Typography variant="body2" color="text.secondary">{lines.length} {lines.length === 1 ? 'item' : 'items'} · {pieces} {pieces === 1 ? 'piece' : 'pieces'}</Typography>
+          </Box>
+          {!checkout ? (
+            <>
+              <PosCart lines={lines} canEditPrice={canEditPrice} setQty={setQty} setLineDiscount={setLineDiscount}
+                setUnitPrice={setUnitPrice} remove={(id) => setCart((prev) => prev.filter((c) => c.item.id !== id))} />
+              <Box sx={{ p: 2, bgcolor: gold[50], borderTop: `1px solid ${gold[200]}`, display: 'grid', gap: 1.25 }}>
+                {rates.length > 0 && (
+                  <Typography variant="caption" color="text.secondary">
+                    {rates.map(([k, r]) => `${k} ${formatMoney(r)} / g`).join(' · ')} · Rates fixed on save
+                  </Typography>
+                )}
+                {afterLines !== toPay && <Box sx={row}>
+                  <Typography sx={{ fontWeight: 600 }}>Subtotal</Typography>
+                  <Typography sx={{ fontWeight: 700, fontSize: 22 }}>{formatMoney(afterLines)}</Typography>
+                </Box>}
+                {hasPriceError && <Alert severity="error">Fix the marked prices before checkout.</Alert>}
+                <Button variant="contained" size="large" disabled={!cart.length || hasPriceError || busy}
+                  onClick={() => { setCheckout(true); requestAnimationFrame(() => cartRef.current?.scrollIntoView({ block: cartRef.current.offsetHeight > window.innerHeight ? 'start' : 'nearest' })); }}
+                  sx={{ ...row, borderRadius: '14px', minHeight: 50 }}>
+                  <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>Checkout <ArrowForwardIcon fontSize="small" /></Box>
+                  <span>{formatMoney(toPay)}</span>
+                </Button>
+              </Box>
+            </>
+          ) : (
+            <>
+              <Box sx={{ flex: 1, '@container counter (max-width: 819px)': { flex: 'none' }, minHeight: 0, overflowY: 'auto', scrollPaddingBlock: 16, p: 2, display: 'grid', gridAutoRows: 'max-content', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
+                {/* Old Gold / Silver exchange */}
+                {can('old_gold.create') && oldGoldSetup && (
+                  <Box sx={{ border: `1px solid ${stone[200]}`, borderRadius: '14px', px: 1.5, py: 1 }}>
+                    <Box sx={row}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                        <RecyclingIcon fontSize="small" sx={{ color: gold[700] }} />
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Old Gold / Silver</Typography>
+                        {oldGold.length > 0 && <Typography variant="body2" color="text.secondary">{formatMoney(oldGoldSum.value)}</Typography>}
+                      </Box>
+                      <Box sx={{ display: 'flex', flexShrink: 0 }}>
+                        {oldGold.length > 0 && <Button size="small" color="inherit" onClick={() => setOldGold([])}>Remove</Button>}
+                        <Button size="small" onClick={() => setEditingOldGold(true)}>{oldGold.length ? 'Change' : 'Add'}</Button>
+                      </Box>
+                    </Box>
+                    {oldGold.map((l, i) => {
+                      const p = priceOldGold(l, oldGoldSetup);
+                      return (
+                        <Box key={i} sx={row}>
+                          <Typography variant="caption" color="text.secondary" noWrap>{l.description} · {p.karatName} · {formatWeight(p.net)}</Typography>
+                          <Typography variant="caption">{formatMoney(p.value)}</Typography>
+                        </Box>
+                      );
+                    })}
+                    {oldGoldExtra > 0 && (
+                      <Alert severity={customer ? 'info' : 'warning'} sx={{ mt: 1, py: 0 }}>
+                        {customer
+                          ? `${formatMoney(oldGoldExtra)} more than the bill stays as ${customer.name}'s advance.`
+                          : `Worth ${formatMoney(oldGoldExtra)} more than the bill. Choose the customer to keep it as an advance.`}
+                      </Alert>
+                    )}
+                  </Box>
+                )}
+
+                <Box sx={{ display: 'grid', gap: 1, borderBlock: `1px solid ${stone[200]}`, py: 1.5 }}>
+                  <Box sx={row}>
+                    <Typography variant="body2" color="text.secondary">Subtotal ({pieces} {pieces === 1 ? 'piece' : 'pieces'})</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatMoney(subtotal)}</Typography>
+                  </Box>
+                  {discountTotal - billDiscount > 0 && (
+                    <Box sx={row}>
+                      <Typography variant="body2" color="text.secondary">Item discounts</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>− {formatMoney(discountTotal - billDiscount)}</Typography>
+                    </Box>
+                  )}
+                  {isAdmin && (
+                    <Box sx={row}>
+                      <TextField label="Bill discount (Admin)" type="number" value={discount} onChange={(e) => setDiscount(e.target.value)}
+                        placeholder="0.00" fullWidth sx={{ mt: 0.75 }}
+                        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 0, step: 'any', inputMode: 'decimal', style: { textAlign: 'right' } } }} />
+                    </Box>
+                  )}
+                  {oldGoldUsed > 0 && (
+                    <Box sx={row}>
+                      <Typography variant="body2" color="text.secondary">Old Gold / Silver ({formatWeight(oldGoldSum.net)})</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>− {formatMoney(oldGoldUsed)}</Typography>
+                    </Box>
+                  )}
+                  {advanceUsed > 0 && (
+                    <Box sx={row}>
+                      <Typography variant="body2" color="text.secondary">Advance{advanceLeft > 0 ? ` (${formatMoney(advanceLeft)} left)` : ''}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>− {formatMoney(advanceUsed)}</Typography>
                     </Box>
                   )}
                 </Box>
-              ))}
-            </Box>
-          </Box>
 
-          {/* Credit */}
-          {balance > 0 && cart.length > 0 && (
-            <Box sx={{ p: 1.5, bgcolor: stone[50], borderRadius: '14px' }}>
-              <Box sx={row}>
-                <Typography sx={{ fontWeight: 600 }}>On credit</Typography>
-                <Typography sx={{ fontWeight: 700 }}>{formatMoney(balance)}</Typography>
-              </Box>
-              {!can('sales.credit') ? (
-                <Typography variant="caption" color="error.main">You cannot give credit – take the full amount.</Typography>
-              ) : (
-                <>
-                  {can('instalments.create') && (
-                    <FormControlLabel label={<Typography variant="body2">Pay in instalments</Typography>}
-                      control={<Checkbox size="small" checked={credit.useInstalments} onChange={(e) => setCredit({ ...credit, useInstalments: e.target.checked })} />} />
-                  )}
-                  {credit.useInstalments ? (
-                    <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                      <TextField label="Instalments" type="number" value={credit.count} onChange={(e) => setCredit({ ...credit, count: e.target.value })}
-                        slotProps={{ htmlInput: { min: 2, max: 60 } }} />
-                      <TextField select label="Every" value={credit.frequency} onChange={(e) => setCredit({ ...credit, frequency: e.target.value })}>
-                        <MenuItem value="monthly">Month</MenuItem>
-                        <MenuItem value="weekly">Week</MenuItem>
-                      </TextField>
-                      <TextField label="First due" type="date" value={credit.start_date} onChange={(e) => setCredit({ ...credit, start_date: e.target.value })}
-                        slotProps={{ inputLabel: { shrink: true } }} sx={{ gridColumn: '1 / 3' }}
-                        helperText={Number(credit.count) >= 2 ? `${credit.count} × about ${formatMoney(balance / Number(credit.count))}` : ' '} />
+                {/* Payment */}
+                <Box>
+                  <Box sx={{ ...row, mb: 1.5 }}>
+                    <Typography sx={{ fontWeight: 600 }}>Payment</Typography>
+                    <Box>
+                      {payments.length < 4 && (
+                        <Button size="small" startIcon={<AddIcon />} onClick={() => setPayments((p) => [...p.map((x) => ({ ...x, auto: false })), newPayment('card')])}>Split</Button>
+                      )}
+                      <Button size="small" variant="outlined" onClick={() => setPayments([{ ...newPayment(), amount: toPay, auto: true }])} disabled={!toPay} sx={{ ml: 0.5 }}>Full cash</Button>
                     </Box>
-                  ) : (
-                    <TextField label="Pay by" type="date" value={credit.due_date} onChange={(e) => setCredit({ ...credit, due_date: e.target.value })}
-                      slotProps={{ inputLabel: { shrink: true } }} sx={{ mt: 1 }} />
-                  )}
-                </>
-              )}
-            </Box>
-          )}
-        </Box>
+                  </Box>
+                  <Box sx={{ display: 'grid', gap: 2 }}>
+                    {payments.map((p, i) => (
+                      <Box key={i} sx={{
+                        display: 'grid', gridTemplateColumns: 'minmax(0, 42%) minmax(0, 1fr) 32px',
+                        gridTemplateAreas: '"method amount remove"', gap: 1, alignItems: 'center',
+                        '@container (max-width: 379px)': {
+                          gridTemplateColumns: 'minmax(0, 1fr) 32px', gridTemplateAreas: '"method remove" "amount amount"', rowGap: 1.5,
+                        },
+                      }}>
+                        <TextField select label="Method" sx={{ gridArea: 'method' }} value={p.method} onChange={(e) => setPayment(i, { method: e.target.value })}>
+                          {Object.entries(PAYMENT_METHODS).map(([v, label]) => <MenuItem key={v} value={v}>{label}</MenuItem>)}
+                        </TextField>
+                        <TextField type="number" label="Amount" placeholder="0.00" sx={{ gridArea: 'amount' }} value={p.amount} onChange={(e) => setPayment(i, { amount: e.target.value })}
+                          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: 0, step: 'any', inputMode: 'decimal', style: { textAlign: 'right', fontWeight: 600 } } }} />
+                        <IconButton size="small" aria-label={`Remove payment ${i + 1}`} sx={{ gridArea: 'remove' }} onClick={() => setPayments((prev) => (prev.length > 1 ? prev.filter((_, j) => j !== i) : [newPayment()]))}><DeleteIcon fontSize="small" /></IconButton>
+                        {p.method !== 'cash' && (
+                          <Box sx={{ gridColumn: '1 / -1', display: 'grid', gap: 1.5, mt: 0.5 }}>
+                            <BankAccountPicker label="Into account" value={p.bank_account_id || ''} onChange={(id) => setPayment(i, { bank_account_id: id })} />
+                            <TextField placeholder={p.method === 'card' ? 'Approval code' : 'Reference no.'} value={p.reference_no}
+                              onChange={(e) => setPayment(i, { reference_no: e.target.value })} />
+                          </Box>
+                        )}
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
 
-        {/* Always visible: totals + complete */}
-        <Box sx={{ p: 2, pt: 0 }}>
-          <Box sx={{ bgcolor: gold[700], color: '#fff', borderRadius: '22px', px: 2.5, py: 2, display: 'grid', gap: 0.5 }}>
-            <Box sx={row}>
-              <Typography variant="body2" sx={onGold}>Subtotal ({pieces} pcs)</Typography>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatMoney(subtotal)}</Typography>
-            </Box>
-            {discountTotal - billDiscount > 0 && (
-              <Box sx={row}>
-                <Typography variant="body2" sx={onGold}>Item discounts</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>− {formatMoney(discountTotal - billDiscount)}</Typography>
+                {/* Credit */}
+                {balance > 0 && cart.length > 0 && (
+                  <Box ref={creditRef} sx={{ p: 1.5, bgcolor: stone[50], borderRadius: '14px' }}>
+                    <Box sx={row}>
+                      <Typography sx={{ fontWeight: 600 }}>On credit</Typography>
+                      <Typography sx={{ fontWeight: 700 }}>{formatMoney(balance)}</Typography>
+                    </Box>
+                    {!can('sales.credit') ? (
+                      <Typography variant="caption" color="error.main">You cannot give credit – take the full amount.</Typography>
+                    ) : (
+                      <>
+                        {can('instalments.create') && (
+                          <FormControlLabel label={<Typography variant="body2">Pay in instalments</Typography>}
+                            control={<Checkbox size="small" checked={credit.useInstalments} onChange={(e) => {
+                              setCredit({ ...credit, useInstalments: e.target.checked });
+                              if (e.target.checked) requestAnimationFrame(() => creditRef.current?.scrollIntoView({ block: 'nearest' }));
+                            }} />} />
+                        )}
+                        {credit.useInstalments ? (
+                          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', '@container (max-width: 310px)': { gridTemplateColumns: '1fr' }, alignItems: 'start', gap: 1.5, mt: 0.75 }}>
+                            <TextField label="Instalments" type="number" value={credit.count} onChange={(e) => setCredit({ ...credit, count: e.target.value })}
+                              slotProps={{ htmlInput: { min: 2, max: 60 } }} />
+                            <TextField select label="Every" value={credit.frequency} onChange={(e) => setCredit({ ...credit, frequency: e.target.value })}>
+                              <MenuItem value="monthly">Month</MenuItem>
+                              <MenuItem value="weekly">Week</MenuItem>
+                            </TextField>
+                            <TextField label="First due" type="date" value={credit.start_date} onChange={(e) => setCredit({ ...credit, start_date: e.target.value })}
+                              slotProps={{ inputLabel: { shrink: true } }} sx={{ gridColumn: '1 / -1' }}
+                              helperText={Number(credit.count) >= 2 ? `${credit.count} × about ${formatMoney(balance / Number(credit.count))}` : ' '} />
+                          </Box>
+                        ) : (
+                          <TextField label="Pay by" type="date" value={credit.due_date} onChange={(e) => setCredit({ ...credit, due_date: e.target.value })}
+                            slotProps={{ inputLabel: { shrink: true } }} sx={{ mt: 1 }} />
+                        )}
+                      </>
+                    )}
+                  </Box>
+                )}
               </Box>
-            )}
-            {isAdmin && (
-              <Box sx={row}>
-                <Typography variant="body2" sx={onGold}>Bill discount (Admin)</Typography>
-                <TextField type="number" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0"
-                  slotProps={{ htmlInput: { min: 0, step: 'any', style: { textAlign: 'right', padding: '4px 10px' } } }}
-                  sx={{ width: 120, '& .MuiOutlinedInput-root': { bgcolor: 'rgba(255,255,255,.95)', color: '#1E1A14' } }} />
+
+              {/* Keep only the settlement figures and action pinned on desktop. */}
+              <Box sx={{ flexShrink: 0, borderTop: `1px solid ${gold[200]}`, bgcolor: gold[50], p: 2, display: 'grid', gap: 1 }}>
+                <Box sx={row}>
+                  <Typography sx={{ fontWeight: 600 }}>{advanceUsed > 0 || oldGoldUsed > 0 ? 'To pay' : 'Total'}</Typography>
+                  <Typography sx={{ fontSize: 'clamp(20px, 7cqi, 28px)', lineHeight: 1.2, fontWeight: 700, color: gold[800], ml: 'auto' }}>
+                    {formatMoney(toPay)}
+                  </Typography>
+                </Box>
+                <Box sx={row}>
+                  <Typography variant="body2" color="text.secondary">Received</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatMoney(received)}</Typography>
+                </Box>
+                {(change > 0 || (balance > 0 && cart.length > 0)) && (
+                  <Box sx={{ ...row, color: change > 0 ? 'success.main' : gold[800] }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{change > 0 ? 'Change' : 'Credit'}</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatMoney(change || balance)}</Typography>
+                  </Box>
+                )}
+                {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
+                <Button fullWidth size="large" variant="contained" onClick={save} disabled={busy || !cart.length || hasPriceError} sx={{ mt: 0.5, minHeight: 48, borderRadius: '14px' }}>
+                  Complete sale
+                </Button>
               </Box>
-            )}
-            {oldGoldUsed > 0 && (
-              <Box sx={row}>
-                <Typography variant="body2" sx={onGold}>Old Gold / Silver ({formatWeight(oldGoldSum.net)})</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>− {formatMoney(oldGoldUsed)}</Typography>
-              </Box>
-            )}
-            {advanceUsed > 0 && (
-              <Box sx={row}>
-                <Typography variant="body2" sx={onGold}>Advance{advanceLeft > 0 ? ` (${formatMoney(advanceLeft)} left)` : ''}</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>− {formatMoney(advanceUsed)}</Typography>
-              </Box>
-            )}
-            <Divider sx={{ borderColor: 'rgba(255,255,255,.25)', my: 0.75 }} />
-            <Box sx={{ ...row, alignItems: 'flex-end' }}>
-              <Box>
-                <Typography variant="body2" sx={onGold}>{advanceUsed > 0 || oldGoldUsed > 0 ? 'To pay' : 'Total'}</Typography>
-                <Typography sx={{ fontSize: 32, fontWeight: 600, letterSpacing: -1, lineHeight: 1.1 }}>{formatMoney(toPay)}</Typography>
-              </Box>
-              <Box sx={{ textAlign: 'right' }}>
-                <Typography variant="caption" sx={{ ...onGold, display: 'block' }}>Received {formatMoney(received)}</Typography>
-                {change > 0 && <Typography sx={{ fontWeight: 700 }}>Change {formatMoney(change)}</Typography>}
-                {balance > 0 && cart.length > 0 && <Typography variant="body2" sx={{ fontWeight: 600 }}>Credit {formatMoney(balance)}</Typography>}
-              </Box>
-            </Box>
-          </Box>
-          {error && <Alert severity="error" sx={{ mt: 1.5, py: 0 }}>{error}</Alert>}
-          <Button fullWidth size="large" variant="contained" onClick={save} disabled={busy || !cart.length || hasPriceError} sx={{ mt: 1.5, height: 50 }}>
-            Complete sale {toPay ? formatMoney(toPay) : ''}
-          </Button>
-        </Box>
-      </Card>
+            </>
+          )}
+        </Card>
+      </Box>
 
       {editingOldGold && (
         <OldGoldExchangeDialog initial={oldGold} setup={oldGoldSetup} onClose={() => setEditingOldGold(false)}

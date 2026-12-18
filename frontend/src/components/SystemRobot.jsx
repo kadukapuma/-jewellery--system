@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useMatch } from 'react-router-dom';
 import {
   Box,
   IconButton,
@@ -20,6 +21,7 @@ function isChristmasSeason(date = new Date()) {
 }
 
 export default function SystemRobot() {
+  const isCheckout = !!useMatch('/pos');
   // Robot animation controller ref
   const robotControlRef = useRef({
     pose: 'idle',
@@ -36,7 +38,7 @@ export default function SystemRobot() {
   });
 
   // State: whether the robot is ducking underground
-  const [minimized, setMinimized] = useState(() => {
+  const [savedMinimized, setSavedMinimized] = useState(() => {
     try {
       return localStorage.getItem('aureon_robot_minimized') === 'true';
     } catch {
@@ -44,8 +46,17 @@ export default function SystemRobot() {
     }
   });
 
+  // Each POS visit starts underground without changing the preference on other pages.
+  const [posExpanded, setPosExpanded] = useState(false);
+  const minimized = isCheckout ? !posExpanded : savedMinimized;
+
   // Help desk chat opened by clicking the robot
   const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => {
+    setPosExpanded(false);
+    setChatOpen(false);
+  }, [isCheckout]);
+
   const [hintSeen, setHintSeen] = useState(() => {
     try {
       return localStorage.getItem('aureon_helpdesk_hint_seen') === 'true';
@@ -80,22 +91,20 @@ export default function SystemRobot() {
   // Toggle ducking underground / popping up
   const handleToggleMinimize = (e) => {
     if (e) e.stopPropagation();
-    setMinimized((prev) => {
-      const next = !prev;
-      if (next) setChatOpen(false);
+    const next = !minimized;
+    if (isCheckout) {
+      setPosExpanded(!next);
+    } else {
+      setSavedMinimized(next);
       try {
         localStorage.setItem('aureon_robot_minimized', String(next));
       } catch {}
-      // Keep Three.js actively rendering so his eyes and antenna track the mouse from underground!
-      if (robotControlRef.current) {
-        robotControlRef.current.hidden = false;
-        if (!next) {
-          // Popping up from underground: trigger a happy jump!
-          robotControlRef.current.jumpReq = true;
-        }
-      }
-      return next;
-    });
+    }
+    if (next) setChatOpen(false);
+    if (robotControlRef.current) {
+      robotControlRef.current.hidden = false;
+      if (!next) robotControlRef.current.jumpReq = true;
+    }
   };
 
   return (
@@ -186,6 +195,7 @@ export default function SystemRobot() {
                 p: 0,
                 '&:hover': { bgcolor: '#fff' },
               }}
+              tabIndex={minimized ? -1 : 0}
               aria-label="Hide robot underground"
             >
               <KeyboardArrowDownRoundedIcon sx={{ fontSize: 16, color: stone[600] }} />
