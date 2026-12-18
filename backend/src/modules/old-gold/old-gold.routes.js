@@ -150,7 +150,7 @@ router.get('/settings', requirePermission('old_gold.view', 'old_gold.create', 's
   const [categories] = await pool.query('SELECT id, name, category_type FROM categories WHERE is_active = 1 ORDER BY name');
   res.json({
     deduction_percent: await getDeductionPercent(pool),
-    karats: prices.map((p) => ({ id: p.karat_id, name: p.karat, gram_price: p.gram_price === null ? null : Number(p.gram_price), is_today: p.is_today })),
+    karats: prices.map((p) => ({ id: p.karat_id, name: p.karat, metal: p.metal, gram_price: p.gram_price === null ? null : Number(p.gram_price), is_today: p.is_today })),
     categories,
   });
 });

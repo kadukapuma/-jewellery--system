@@ -40,9 +40,9 @@ router.get('/sales', requirePermission('reports.sales'), async (req, res) => {
     range,
   );
   const [byKarat] = await pool.query(
-    `SELECT k.name AS label, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
+    `SELECT k.name AS label, k.metal, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
      FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN karats k ON k.id = sl.karat_id
-     WHERE s.status = 'completed' AND ${IN_RANGE} GROUP BY k.id ORDER BY amount DESC`,
+     WHERE s.status = 'completed' AND ${IN_RANGE} GROUP BY k.id, k.metal ORDER BY k.metal, amount DESC`,
     range,
   );
   const [byCategory] = await pool.query(
@@ -167,7 +167,7 @@ router.get('/profit', requirePermission('reports.profit'), async (req, res) => {
 router.get('/stock', requirePermission('reports.stock'), async (req, res) => {
   const showCost = hasPermission(req, 'items.view_cost');
   const [byGroup] = await pool.query(
-    `SELECT c.name AS category, k.name AS karat, COUNT(*) AS item_lines, SUM(i.stock_qty) AS pieces,
+    `SELECT c.name AS category, k.name AS karat, k.metal, COUNT(*) AS item_lines, SUM(i.stock_qty) AS pieces,
             SUM(i.net_weight_g * i.stock_qty) AS net_g,
             SUM(((i.net_weight_g + i.wastage_g) * cp.gram_price + i.making_charge) * i.stock_qty) AS value_now,
             SUM(cp.gram_price IS NULL) AS without_price,
@@ -177,10 +177,10 @@ router.get('/stock', requirePermission('reports.stock'), async (req, res) => {
      JOIN karats k ON k.id = i.karat_id
      LEFT JOIN v_current_gold_prices cp ON cp.karat_id = i.karat_id
      WHERE i.status IN ('in_stock', 'reserved') AND i.stock_qty > 0
-     GROUP BY c.id, k.id ORDER BY c.name, k.sort_order`,
+     GROUP BY c.id, k.id, k.metal ORDER BY k.metal, c.name, k.sort_order`,
   );
   const [old] = await pool.query(
-    `SELECT i.id, i.item_code, i.name, c.name AS category, k.name AS karat, i.net_weight_g, i.stock_qty,
+    `SELECT i.id, i.item_code, i.name, c.name AS category, k.name AS karat, k.metal, i.net_weight_g, i.stock_qty,
             DATEDIFF(CURDATE(), DATE(i.created_at)) AS days_in_stock, i.tag_print_count
      FROM items i JOIN categories c ON c.id = i.category_id JOIN karats k ON k.id = i.karat_id
      WHERE i.status = 'in_stock' AND i.stock_qty > 0 AND (i.created_at < CURDATE() - INTERVAL 90 DAY OR i.tag_print_count = 0)
@@ -188,7 +188,7 @@ router.get('/stock', requirePermission('reports.stock'), async (req, res) => {
   );
   const [[withCraftsmen]] = await pool.query("SELECT COALESCE(SUM(gold_held_g), 0) AS g FROM v_craftsman_balances");
   const groups = byGroup.map((g) => ({
-    category: g.category, karat: g.karat, item_lines: g.item_lines, pieces: Number(g.pieces), net_g: round3(g.net_g),
+    metal: g.metal, category: g.category, karat: g.karat, item_lines: g.item_lines, pieces: Number(g.pieces), net_g: round3(g.net_g),
     value_now: round2(g.value_now || 0), without_price: Number(g.without_price), ...(showCost ? { cost: round2(g.cost) } : {}),
   }));
   const sum = (k) => groups.reduce((s, g) => s + (g[k] || 0), 0);
@@ -213,7 +213,7 @@ router.get('/wastage', requirePermission('reports.wastage'), async (req, res) =>
     [from, to],
   );
   const [jobs] = await pool.query(
-    `SELECT j.id, j.job_no, j.completed_date, c.name AS craftsman, cat.name AS category, k.name AS karat, j.description,
+    `SELECT j.id, j.job_no, j.completed_date, c.name AS craftsman, cat.name AS category, k.name AS karat, k.metal, j.description,
             j.issued_weight_g, j.returned_weight_g, j.wastage_g, j.craftsman_fee
      FROM craft_jobs j JOIN craftsmen c ON c.id = j.craftsman_id JOIN categories cat ON cat.id = j.category_id JOIN karats k ON k.id = j.karat_id
      WHERE j.status = 'completed' AND j.completed_date BETWEEN ? AND ?
@@ -289,9 +289,9 @@ router.get('/sales-returns', requirePermission('reports.sales_returns'), async (
     params,
   );
   const [byKarat] = await pool.query(
-    `SELECT k.name AS label, SUM(rl.qty) AS pieces, SUM(rl.net_weight_g) AS weight_g, SUM(rl.amount) AS amount
+    `SELECT k.name AS label, k.metal, SUM(rl.qty) AS pieces, SUM(rl.net_weight_g) AS weight_g, SUM(rl.amount) AS amount
      FROM sales_return_lines rl JOIN sales_returns r ON r.id = rl.return_id JOIN karats k ON k.id = rl.karat_id
-     WHERE ${W} GROUP BY k.id ORDER BY amount DESC`,
+     WHERE ${W} GROUP BY k.id, k.metal ORDER BY k.metal, amount DESC`,
     params,
   );
   const [byReason] = await pool.query(
@@ -308,7 +308,7 @@ router.get('/sales-returns', requirePermission('reports.sales_returns'), async (
   );
   const [lines] = await pool.query(
     `SELECT rl.id, r.id AS return_id, r.return_no, r.return_date, r.sale_id, s.invoice_no, s.sale_date,
-            COALESCE(c.name, 'Walk-in') AS customer, i.item_code, i.name AS item_name, cat.name AS category, k.name AS karat,
+            COALESCE(c.name, 'Walk-in') AS customer, i.item_code, i.name AS item_name, cat.name AS category, k.name AS karat, k.metal,
             rl.qty, rl.net_weight_g, rl.amount, r.refund_mode, r.refund_method, r.reason, u.name AS taken_by
      FROM sales_return_lines rl
      JOIN sales_returns r ON r.id = rl.return_id
@@ -383,9 +383,9 @@ router.get('/purchase-returns', requirePermission('reports.purchase_returns'), a
     params,
   );
   const [byKarat] = await pool.query(
-    `SELECT k.name AS label, SUM(rl.qty) AS pieces, SUM(rl.weight_g) AS weight_g, SUM(rl.amount) AS amount
+    `SELECT k.name AS label, k.metal, SUM(rl.qty) AS pieces, SUM(rl.weight_g) AS weight_g, SUM(rl.amount) AS amount
      FROM purchase_return_lines rl JOIN purchase_returns r ON r.id = rl.return_id JOIN karats k ON k.id = rl.karat_id
-     WHERE ${W} GROUP BY k.id ORDER BY amount DESC`,
+     WHERE ${W} GROUP BY k.id, k.metal ORDER BY k.metal, amount DESC`,
     params,
   );
   const [byCategory] = await pool.query(
@@ -401,7 +401,7 @@ router.get('/purchase-returns', requirePermission('reports.purchase_returns'), a
   );
   const [lines] = await pool.query(
     `SELECT rl.id, r.id AS return_id, r.return_no, r.return_date, r.purchase_id, p.purchase_no, p.supplier_invoice_no, s.name AS supplier,
-            i.item_code, i.name AS item_name, cat.name AS category, k.name AS karat, rl.qty, rl.weight_g, rl.amount,
+            i.item_code, i.name AS item_name, cat.name AS category, k.name AS karat, k.metal, rl.qty, rl.weight_g, rl.amount,
             r.settlement, r.method, r.reason, u.name AS entered_by
      FROM purchase_return_lines rl
      JOIN purchase_returns r ON r.id = rl.return_id

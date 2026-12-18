@@ -1,6 +1,7 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import {
-  Alert, Button, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, InputAdornment, MenuItem, Switch,
+  Alert, Button, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, InputAdornment, Switch,
 } from '@mui/material';
 import Dialog from '../../components/Dialog';
 import useDiscardGuard from '../../components/useDiscardGuard';
@@ -35,8 +36,6 @@ export default function CraftsmanFormDialog({ craftsman, onClose, onSaved }) {
   useEffect(() => {
     api.get('/karats').then((res) => setKarats(res.data)).catch(() => {});
   }, []);
-  // The craftsman's own karat stays listed even if it was disabled since.
-  const karatOptions = karats.filter((k) => k.is_active || k.id === form.opening_gold_karat_id);
   const hasOpeningGold = Number(form.opening_gold_g) !== 0;
 
   const set = (field) => (e) => {
@@ -50,7 +49,7 @@ export default function CraftsmanFormDialog({ craftsman, onClose, onSaved }) {
     setError('');
     const e = live.all(form);
     if (!form.name.trim()) e.name = 'Name is required';
-    if (hasOpeningGold && !form.opening_gold_karat_id) e.opening_gold_karat_id = 'Choose the karat of this gold';
+    if (hasOpeningGold && !form.opening_gold_karat_id) e.opening_gold_karat_id = 'Choose a karat or silver grade';
     if (Object.keys(e).length) {
       setErrors(e);
       return;
@@ -91,16 +90,16 @@ export default function CraftsmanFormDialog({ craftsman, onClose, onSaved }) {
         </FormSection>
         <FormSection title="Opening balances" hint="What stood between you before using this system">
           <Grid size={{ xs: 12, sm: 6 }}>
-            {field('opening_gold_g', 'Gold already with them', {
+            {field('opening_gold_g', 'Metal already with them', {
               type: 'number',
               slotProps: { htmlInput: { step: '0.001' }, input: { endAdornment: <InputAdornment position="end">g</InputAdornment> } },
               helperText: 'Before using this system',
             })}
           </Grid>
           <Grid size={{ xs: 12, sm: 6 }}>
-            {field('opening_gold_karat_id', 'Karat of that gold', {
+            {field('opening_gold_karat_id', 'Karat / Silver grade', {
               select: true, required: hasOpeningGold, disabled: !hasOpeningGold,
-              children: karatOptions.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>),
+              children: karatMenuItems(karats, { keepId: form.opening_gold_karat_id }),
             })}
           </Grid>
           <Grid size={{ xs: 12, sm: 6 }}>

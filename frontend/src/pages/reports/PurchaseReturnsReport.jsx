@@ -1,3 +1,4 @@
+import { metalSubtotals } from '../../utils/metal';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Grid, Link, Typography } from '@mui/material';
 import StatCard from '../../components/StatCard';
@@ -19,7 +20,7 @@ export default function PurchaseReturnsReport({ data }) {
   const breakdown = (title, rows, key) => (
     <ReportTable
       title={title}
-      rows={rows}
+      rows={rows === data.by_karat ? metalSubtotals(rows) : rows}
       columns={[
         { label: key, render: (r) => r.label },
         { label: 'Pieces', align: 'right', render: (r) => r.pieces },
@@ -27,6 +28,7 @@ export default function PurchaseReturnsReport({ data }) {
         { label: 'Amount', align: 'right', render: (r) => formatMoney(r.amount) },
       ]}
       onCsv={() => downloadCsv(file(`purchase_returns_by_${key.toLowerCase()}`), [
+        ...(rows === data.by_karat ? [{ label: 'Metal', value: (r) => r.metal }] : []),
         { label: key, value: (r) => r.label }, { label: 'Pieces', value: (r) => r.pieces },
         { label: 'Weight (g)', value: (r) => r.weight_g }, { label: 'Amount', value: (r) => r.amount },
       ], rows)}
@@ -40,7 +42,7 @@ export default function PurchaseReturnsReport({ data }) {
           <StatCard tone="gold" label="Sent back" note={`${t.returns} return(s) on ${t.purchases} purchase(s)${t.cancelled ? ` · ${t.cancelled} cancelled` : ''}`} value={formatAmount(Math.round(t.total))} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard tone="light" label="Gold sent back" note={`${t.pieces} pcs`} value={formatAmount(t.weight_g)} unit="g" />
+          <StatCard tone="light" label="Metal sent back" note={`${t.pieces} pcs`} value={formatAmount(t.weight_g)} unit="g" />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard tone="light" label="Money back" note={`Off balances ${formatMoney(t.off_balance)} · advances ${formatMoney(t.credited)}`} value={formatAmount(Math.round(t.received))} />
@@ -94,7 +96,7 @@ export default function PurchaseReturnsReport({ data }) {
             ], data.by_reason)}
           />
         </Grid>
-        <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By karat', data.by_karat, 'Karat')}</Grid>
+        <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By metal and grade', data.by_karat, 'Grade')}</Grid>
         <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By category', data.by_category, 'Category')}</Grid>
       </Grid>
 
@@ -117,7 +119,7 @@ export default function PurchaseReturnsReport({ data }) {
         onCsv={() => downloadCsv(file('purchase_returns_items'), [
           { label: 'Date', value: (r) => r.return_date }, { label: 'Return', value: (r) => r.return_no }, { label: 'Purchase', value: (r) => r.purchase_no },
           { label: 'Supplier invoice', value: (r) => r.supplier_invoice_no }, { label: 'Supplier', value: (r) => r.supplier },
-          { label: 'Item code', value: (r) => r.item_code }, { label: 'Item', value: (r) => r.item_name }, { label: 'Category', value: (r) => r.category },
+          { label: 'Item code', value: (r) => r.item_code }, { label: 'Item', value: (r) => r.item_name }, { label: 'Metal', value: (r) => r.metal }, { label: 'Category', value: (r) => r.category },
           { label: 'Karat', value: (r) => r.karat }, { label: 'Qty', value: (r) => r.qty }, { label: 'Weight (g)', value: (r) => r.weight_g },
           { label: 'Amount', value: (r) => r.amount }, { label: 'Settled by', value: settledLabel }, { label: 'Reason', value: (r) => r.reason },
           { label: 'Entered by', value: (r) => r.entered_by },

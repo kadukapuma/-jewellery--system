@@ -1,3 +1,4 @@
+import { metalSubtotals } from '../../utils/metal';
 import { Box, Grid, Typography } from '@mui/material';
 import StatCard from '../../components/StatCard';
 import BarChart from '../../components/BarChart';
@@ -33,7 +34,7 @@ export default function SalesReport({ data }) {
   const breakdown = (title, rows, key) => (
     <ReportTable
       title={title}
-      rows={rows}
+      rows={rows === data.by_karat ? metalSubtotals(rows) : rows}
       columns={[
         { label: key, render: (r) => r.label },
         { label: 'Pieces', align: 'right', render: (r) => r.pieces },
@@ -41,6 +42,7 @@ export default function SalesReport({ data }) {
         { label: 'Amount', align: 'right', render: (r) => formatMoney(r.amount) },
       ]}
       onCsv={() => downloadCsv(file(`sales_by_${key.toLowerCase()}`), [
+        ...(rows === data.by_karat ? [{ label: 'Metal', value: (r) => r.metal }] : []),
         { label: key, value: (r) => r.label }, { label: 'Pieces', value: (r) => r.pieces },
         { label: 'Billed weight (g)', value: (r) => r.weight_g }, { label: 'Amount', value: (r) => r.amount },
       ], rows)}
@@ -51,7 +53,7 @@ export default function SalesReport({ data }) {
     <>
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="gold" label="Sales" note={`${t.bills} bill(s)${t.cancelled ? ` · ${t.cancelled} cancelled` : ''}`} value={formatAmount(Math.round(t.total))} /></Grid>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Gold sold" note={`${t.pieces} pcs · ${formatWeight(t.wastage_g)} wastage`} value={formatAmount(t.billed_g)} unit="g" /></Grid>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Metal sold" note={`${t.pieces} pcs · ${formatWeight(t.wastage_g)} wastage`} value={formatAmount(t.billed_g)} unit="g" /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Making charges" note={`Discounts ${formatMoney(t.discount)}`} value={formatAmount(Math.round(t.making))} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="gray" label="Still on credit" note="From these bills" value={formatAmount(Math.round(t.on_credit))} /></Grid>
         {t.returns > 0 && (
@@ -73,7 +75,7 @@ export default function SalesReport({ data }) {
       </Box>
 
       <Grid container spacing={2.5}>
-        <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By karat', data.by_karat, 'Karat')}</Grid>
+        <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By metal and grade', data.by_karat, 'Grade')}</Grid>
         <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By category', data.by_category, 'Category')}</Grid>
         <Grid size={{ xs: 12, lg: 6 }}>
           <ReportTable

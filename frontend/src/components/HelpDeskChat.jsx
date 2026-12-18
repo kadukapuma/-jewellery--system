@@ -184,7 +184,7 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
     onRobot?.('hi');
     (async () => {
       const first = user?.name?.split(' ')[0] || user?.username || 'there';
-      await say(`Hi ${first}! 👋 I'm your shop assistant. Ask me about sales, stock, gold prices, customers and more — I'll only show what your role allows.`);
+      await say(`Hi ${first}! 👋 I'm your shop assistant. Ask me about sales, stock, gold and silver prices, customers and more — I'll only show what your role allows.`);
       const [capsRes, deskRes] = await Promise.allSettled([
         api.get('/assistant/capabilities'),
         canView || canCreate ? api.get('/helpdesk/status') : Promise.resolve(null),
@@ -487,7 +487,7 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
           <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: robot.glow, boxShadow: `0 0 8px ${robot.glow}` }} />
           <Box sx={{ flex: 1 }}>
             <Typography sx={{ fontWeight: 700, fontSize: 15, lineHeight: 1.2 }}>Shop Assistant</Typography>
-            <Typography sx={{ fontSize: 11.5, color: robot.glow, opacity: 0.85 }}>Ask about sales, stock, gold prices…</Typography>
+            <Typography sx={{ fontSize: 11.5, color: robot.glow, opacity: 0.85 }}>Ask about sales, stock, gold and silver prices…</Typography>
           </Box>
           <Tooltip title={expanded ? 'Smaller' : 'Bigger'}>
             <IconButton size="small" onClick={toggleExpanded} sx={{ color: '#fff', display: { xs: 'none', sm: 'inline-flex' } }} aria-label={expanded ? 'Make chat smaller' : 'Make chat bigger'}>

@@ -1,3 +1,4 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -90,7 +91,7 @@ export default function PurchaseFormPage() {
     return () => { active = false; };
   }, [editId]);
 
-  // Final price of one unit of a new line at today's gold rate (null until it can be worked out).
+  // Final price of one unit of a new line at today's rate (null until it can be worked out).
   const lineFinal = (l) => {
     const gram = goldPrices.find((p) => p.karat_id === l.karat_id)?.gram_price ?? null;
     if (gram === null || !(Number(l.net_weight_g) > 0)) return null;
@@ -267,7 +268,7 @@ export default function PurchaseFormPage() {
                     {lineField(i, 'category_id', 'Category', { select: true, required: true, children: categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>) })}
                   </Grid>
                   <Grid size={{ xs: 6, md: 2 }}>
-                    {lineField(i, 'karat_id', 'Karat', { select: true, required: true, children: karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>) })}
+                    {lineField(i, 'karat_id', 'Karat / Silver grade', { select: true, required: true, children: karatMenuItems(karats) })}
                   </Grid>
                   <Grid size={{ xs: 6, md: 2 }}>{lineField(i, 'net_weight_g', 'Weight each', { required: true, ...gramsProps })}</Grid>
                   <Grid size={{ xs: 6, md: 2 }}>{lineField(i, 'item_code', 'Item code', { placeholder: 'Auto' })}</Grid>
@@ -309,7 +310,7 @@ export default function PurchaseFormPage() {
                     <Box>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>Selling price (each)</Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {lineFinal(l) !== null ? `Final price today ${formatMoney(lineFinal(l))}` : 'Final price shows once karat, weight and gold price are known'}
+                        {lineFinal(l) !== null ? `Final price today ${formatMoney(lineFinal(l))}` : 'Final price shows once karat, weight and price are known'}
                       </Typography>
                     </Box>
                     <PriceRangeFields

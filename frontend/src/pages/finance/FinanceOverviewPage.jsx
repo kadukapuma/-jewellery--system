@@ -69,7 +69,7 @@ function FinanceView({ data }) {
     { key: 'supplier', label: 'Supplier payments', count: t.counts.supplier_payments, amount: t.supplier_payments },
     { key: 'craftsman', label: 'Craftsman payments', count: t.counts.craftsman_payments, amount: t.craftsman_payments },
     { key: 'expense', label: 'Shop expenses', count: t.counts.expenses, amount: t.expenses },
-    { key: 'old_gold', label: 'Old gold bought for cash', count: t.counts.old_gold, amount: t.old_gold },
+    { key: 'old_gold', label: 'Old Gold / Silver bought for cash', count: t.counts.old_gold, amount: t.old_gold },
     { key: 'sale_refund', label: 'Sales return refunds', count: t.counts.sales_refunds, amount: t.sales_refunds },
     { key: 'advance_refund', label: 'Advance order refunds', count: t.counts.advance_refunds, amount: t.advance_refunds },
   ].filter((r) => ['supplier', 'craftsman', 'expense'].includes(r.key) || r.amount > 0);

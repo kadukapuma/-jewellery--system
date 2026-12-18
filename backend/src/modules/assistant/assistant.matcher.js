@@ -15,7 +15,7 @@ export const INTENT_RULES = [
   { id: 'whoami', groups: [['who am i', 'my role', 'my permission', 'my permissions', 'my access', 'what can i access', 'my account']], weight: 2 },
   { id: 'sales', groups: [['sale', 'sales', 'sold', 'bill', 'bills', 'invoice', 'invoices', 'revenue', 'income', 'turnover', 'wikunum', 'vikunum']] },
   { id: 'dues', groups: [['due', 'dues', 'owe', 'owed', 'owing', 'outstanding', 'credit', 'overdue', 'unpaid', 'receivable', 'naya', 'hinga']] },
-  { id: 'gold_price', groups: [['gold', 'ran', 'karat', 'carat', 'pawn', 'pound', 'sovereign'], ['price', 'prices', 'rate', 'rates', 'mila']] },
+  { id: 'gold_price', groups: [['gold', 'silver', 'ran', 'karat', 'carat', 'pawn', 'pound', 'sovereign'], ['price', 'prices', 'rate', 'rates', 'mila']] },
   { id: 'stock', groups: [['stock', 'inventory', 'pieces', 'items in shop', 'how many items', 'total weight', 'stock value', 'thogaya']] },
   { id: 'customer', groups: [['customer', 'customers', 'client', 'balance of', 'account of', 'paribhogika']] },
   { id: 'item', groups: [['item', 'barcode', 'code', 'product', 'lookup']] },
@@ -93,6 +93,7 @@ export function understand(text) {
   const scores = scoreIntents(text);
   const code = extractCode(text);
   let best = scores[0]?.id ?? null;
+  if (/^silver(?: \d{3})?$/.test(normalize(text))) best = 'gold_price';
 
   // A bare code ("RNG-102") with nothing else is an item lookup.
   if (!best && code) best = 'item';
@@ -109,7 +110,12 @@ export function understand(text) {
 
   const args = {};
   if (best === 'sales' || best === 'workshop') args.period = extractPeriod(text);
-  if (best === 'gold_price') args.karat = extractKarat(text);
+  if (best === 'gold_price') {
+    if (/\bsilver\b/.test(normalize(text))) {
+      args.metal = 'silver';
+      args.karat = normalize(text).match(/\b\d{3}\b/)?.[0] ?? null;
+    } else args.karat = extractKarat(text);
+  }
   if (best === 'item') { args.code = code; args.name = code ? null : extractName(text); }
   if (best === 'repairs') { args.status = extractRepairStatus(text); args.code = code; }
   if (best === 'customer') args.name = extractName(text);

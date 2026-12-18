@@ -74,7 +74,7 @@ const NAV_CATEGORIES = [
         icon: DashboardIcon,
       },
       {
-        label: 'Gold Prices',
+        label: 'Gold & Silver Prices',
         path: '/gold-prices',
         icon: PriceIcon,
         perm: 'gold_prices.view',
@@ -88,7 +88,7 @@ const NAV_CATEGORIES = [
           { label: 'Sales Returns', path: '/sales-returns', perm: 'sales_returns.view' },
           { label: 'Advance Orders', path: '/advance-orders', perm: 'advance_orders.view' },
           { label: 'Receipts', path: '/customer-payments', perm: 'customer_payments.view' },
-          { label: 'Old Gold', path: '/old-gold', perm: 'old_gold.view' },
+          { label: 'Old Gold / Silver', path: '/old-gold', perm: 'old_gold.view' },
         ],
       },
       {
@@ -116,7 +116,7 @@ const NAV_CATEGORIES = [
           { label: 'Salesmen', path: '/salesmen', perm: 'salesmen.view' },
           { label: 'Suppliers', path: '/suppliers', perm: 'suppliers.view' },
           { label: 'Item Categories', path: '/categories', perm: 'categories.view' },
-          { label: 'Karats', path: '/karats', perm: 'karats.view' },
+          { label: 'Karats & Silver Grades', path: '/karats', perm: 'karats.view' },
           { label: 'Craftsmen', path: '/craftsmen', perm: 'craftsmen.view' },
           { label: 'Tag Templates', path: '/tag-templates', perm: 'tag_templates.edit' },
         ],

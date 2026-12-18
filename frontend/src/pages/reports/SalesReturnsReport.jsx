@@ -1,3 +1,4 @@
+import { metalSubtotals } from '../../utils/metal';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Grid, Link, Typography } from '@mui/material';
 import StatCard from '../../components/StatCard';
@@ -37,7 +38,7 @@ export default function SalesReturnsReport({ data }) {
   const breakdown = (title, rows, key) => (
     <ReportTable
       title={title}
-      rows={rows}
+      rows={rows === data.by_karat ? metalSubtotals(rows) : rows}
       columns={[
         { label: key, render: (r) => r.label },
         { label: 'Pieces', align: 'right', render: (r) => r.pieces },
@@ -45,6 +46,7 @@ export default function SalesReturnsReport({ data }) {
         { label: 'Amount', align: 'right', render: (r) => formatMoney(r.amount) },
       ]}
       onCsv={() => downloadCsv(file(`sales_returns_by_${key.toLowerCase()}`), [
+        ...(rows === data.by_karat ? [{ label: 'Metal', value: (r) => r.metal }] : []),
         { label: key, value: (r) => r.label }, { label: 'Pieces', value: (r) => r.pieces },
         { label: 'Weight (g)', value: (r) => r.weight_g }, { label: 'Amount', value: (r) => r.amount },
       ], rows)}
@@ -58,7 +60,7 @@ export default function SalesReturnsReport({ data }) {
           <StatCard tone="gold" label="Returned" note={`${t.returns} return(s) from ${t.bills} bill(s)${t.cancelled ? ` · ${t.cancelled} cancelled` : ''}`} value={formatAmount(Math.round(t.total))} />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-          <StatCard tone="light" label="Gold back in stock" note={`${t.pieces} pcs`} value={formatAmount(t.net_g)} unit="g" />
+          <StatCard tone="light" label="Metal back in stock" note={`${t.pieces} pcs`} value={formatAmount(t.net_g)} unit="g" />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
           <StatCard tone="light" label="Refunded" note={`Kept as advance ${formatMoney(t.credited)} · off balances ${formatMoney(t.off_balance)}`} value={formatAmount(Math.round(t.refunded))} />
@@ -113,7 +115,7 @@ export default function SalesReturnsReport({ data }) {
           />
         </Grid>
         <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By category', data.by_category, 'Category')}</Grid>
-        <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By karat', data.by_karat, 'Karat')}</Grid>
+        <Grid size={{ xs: 12, lg: 6 }}>{breakdown('By metal and grade', data.by_karat, 'Grade')}</Grid>
       </Grid>
 
       <ReportTable
@@ -135,7 +137,7 @@ export default function SalesReturnsReport({ data }) {
         onCsv={() => downloadCsv(file('sales_returns_items'), [
           { label: 'Date', value: (r) => r.return_date }, { label: 'Return', value: (r) => r.return_no }, { label: 'Bill', value: (r) => r.invoice_no },
           { label: 'Bill date', value: (r) => r.sale_date }, { label: 'Customer', value: (r) => r.customer }, { label: 'Item code', value: (r) => r.item_code },
-          { label: 'Item', value: (r) => r.item_name }, { label: 'Category', value: (r) => r.category }, { label: 'Karat', value: (r) => r.karat },
+          { label: 'Item', value: (r) => r.item_name }, { label: 'Metal', value: (r) => r.metal }, { label: 'Category', value: (r) => r.category }, { label: 'Karat', value: (r) => r.karat },
           { label: 'Qty', value: (r) => r.qty }, { label: 'Net weight (g)', value: (r) => r.net_weight_g }, { label: 'Amount', value: (r) => r.amount },
           { label: 'Money', value: refundLabel }, { label: 'Reason', value: (r) => r.reason }, { label: 'Taken back by', value: (r) => r.taken_by },
         ], data.lines)}

@@ -1,3 +1,4 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Grid, IconButton, InputAdornment, MenuItem, Tooltip, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
@@ -9,7 +10,7 @@ import { formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { gold, stone } from '../../theme';
 
-// Old gold pieces a customer hands in, priced at net weight × today's gram price − the deduction %.
+// Old Gold / Silver pieces a customer hands in, priced at net weight × today's gram price − the deduction %.
 // The server prices them again when saving; these numbers are for the counter.
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -61,7 +62,7 @@ export function checkLines(lines, setup, isAdmin) {
     if (!l.description.trim()) errors[`${i}.description`] = 'Describe the piece';
     if (!l.category_id) errors[`${i}.category_id`] = 'Choose';
     if (!l.karat_id) errors[`${i}.karat_id`] = 'Choose';
-    else if (!p.rate) errors[`${i}.karat_id`] = 'No gold price today';
+    else if (!p.rate) errors[`${i}.karat_id`] = 'No price today';
     if (!(Number(l.gross_weight_g) > 0)) errors[`${i}.gross_weight_g`] = 'Weigh it';
     if ((Number(l.stone_weight_g) || 0) >= (Number(l.gross_weight_g) || 0) && Number(l.gross_weight_g) > 0) errors[`${i}.stone_weight_g`] = 'Too heavy';
     if (p.typed !== null && !(p.typed > 0)) errors[`${i}.value`] = 'Above 0';
@@ -95,7 +96,7 @@ export function OldGoldLinesEditor({ lines, onChange, setup, errors = {}, onClea
 
   return (
     <Box>
-      {noPrice && <Alert severity="warning" sx={{ mb: 2 }}>No gold price has been entered. Update gold prices first.</Alert>}
+      {noPrice && <Alert severity="warning" sx={{ mb: 2 }}>No price has been entered. Update prices first.</Alert>}
       {lines.map((line, i) => {
         const p = priceLine(line, setup);
         return (
@@ -111,8 +112,8 @@ export function OldGoldLinesEditor({ lines, onChange, setup, errors = {}, onClea
                 </TextField>
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
-                <TextField label="Karat" select value={line.karat_id} onChange={set(i, 'karat_id')} error={!!err(i, 'karat_id')} helperText={err(i, 'karat_id')} fullWidth>
-                  {setup.karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}{k.gram_price ? '' : ' (no price)'}</MenuItem>)}
+                <TextField label="Karat / Silver grade" select value={line.karat_id} onChange={set(i, 'karat_id')} error={!!err(i, 'karat_id')} helperText={err(i, 'karat_id')} fullWidth>
+                  {karatMenuItems(setup.karats, { showMissing: true })}
                 </TextField>
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
@@ -149,7 +150,7 @@ export function OldGoldLinesEditor({ lines, onChange, setup, errors = {}, onClea
         <Button size="small" startIcon={<AddIcon />} onClick={() => onChange([...lines, emptyOldGoldLine(setup)])} disabled={lines.length >= 50}>Add piece</Button>
         <Box sx={{ flexGrow: 1 }} />
         <Box sx={{ bgcolor: gold[50], border: `1px solid ${gold[200]}`, borderRadius: '14px', px: 2, py: 1, textAlign: 'right' }}>
-          <Typography variant="caption" color="text.secondary">{formatWeight(total.net)} net gold</Typography>
+          <Typography variant="caption" color="text.secondary">{formatWeight(total.net)} net weight</Typography>
           <Typography sx={{ fontWeight: 700 }}>{formatMoney(total.value)}</Typography>
         </Box>
       </Box>

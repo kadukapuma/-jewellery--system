@@ -1,3 +1,4 @@
+import { unitShort } from '../../utils/metal';
 import { useMemo, useRef, useState } from 'react';
 import { Box, ButtonBase, Skeleton, Typography } from '@mui/material';
 import { formatAmount, formatDateTime, formatMoney } from '../../utils/format';
@@ -21,7 +22,7 @@ function shortDate(t, days) {
   return new Date(t).toLocaleDateString(undefined, opts);
 }
 
-// The gold hero panel: one karat's pound price over the chosen range.
+// Price history for the selected grade in its original unit.
 // Step line (a price holds until the next update) on a striped fill, hover card like a ticker.
 export default function GoldTrendPanel({ rows, loading, prices, karatId, onKaratChange, range, onRangeChange }) {
   const d = useDash();
@@ -91,7 +92,7 @@ export default function GoldTrendPanel({ rows, loading, prices, karatId, onKarat
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, flexWrap: 'wrap' }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           <Typography sx={{ fontSize: 13, opacity: 0.9 }}>
-            Gold price · {current?.karat || 'Gold'} per pound
+            Price trend · {current?.karat || 'Gold'} {unitShort(current?.metal)}
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, mt: 0.5, flexWrap: 'wrap' }}>
             <Typography sx={{ fontSize: { xs: 30, md: 36 }, fontWeight: 600, letterSpacing: -1, lineHeight: 1.1 }}>
@@ -99,7 +100,7 @@ export default function GoldTrendPanel({ rows, loading, prices, karatId, onKarat
             </Typography>
             <DeltaChip value={rangeChange ?? current?.change_percent ?? null} onAccent />
           </Box>
-          {current?.gram_price !== undefined && current?.gram_price !== null && (
+          {current?.metal !== 'silver' && current?.gram_price !== undefined && current?.gram_price !== null && (
             <Typography sx={{ fontSize: 12.5, opacity: 0.85, mt: 0.25 }}>1 gram {formatMoney(current.gram_price)}</Typography>
           )}
         </Box>
@@ -120,7 +121,7 @@ export default function GoldTrendPanel({ rows, loading, prices, karatId, onKarat
                 {r.key}
               </ButtonBase>
             ))}
-            <OpenButton to="/gold-prices" label="Open gold prices" onDark sx={{ ml: 0.5, width: 34, height: 34 }} />
+            <OpenButton to="/gold-prices" label="Open prices" onDark sx={{ ml: 0.5, width: 34, height: 34 }} />
           </Box>
           {prices.length > 1 && (
             <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -159,13 +160,13 @@ export default function GoldTrendPanel({ rows, loading, prices, karatId, onKarat
             onMouseMove={onMove}
             onMouseLeave={() => setHover(null)}
             role="img"
-            aria-label={`${current?.karat || 'Gold'} pound price over ${range}: low ${formatAmount(chart.min)}, high ${formatAmount(chart.max)}, latest ${formatAmount(latest.v)}`}
+            aria-label={`${current?.karat || 'Gold'} ${unitShort(current?.metal)} over ${range}: low ${formatAmount(chart.min)}, high ${formatAmount(chart.max)}, latest ${formatAmount(latest.v)}`}
             sx={{ position: 'relative', height: H, cursor: 'crosshair' }}
           >
             {/* y labels */}
             {chart.gridValues.map((v) => (
               <Typography key={v} sx={{ position: 'absolute', left: 0, top: chart.y(v) - 18, fontSize: 11, opacity: 0.75 }}>
-                {compact(v)}
+                {compact(v)} {unitShort(current?.metal)}
               </Typography>
             ))}
             <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: 'block' }}>
@@ -222,7 +223,7 @@ export default function GoldTrendPanel({ rows, loading, prices, karatId, onKarat
                 </Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, fontSize: 12 }}>
                   <Box sx={{ opacity: 0.7 }}>{formatDateTime(hover.point.effective_at)}</Box>
-                  <Box sx={{ fontWeight: 700 }}>{formatAmount(hover.point.v)}</Box>
+                  <Box sx={{ fontWeight: 700 }}>{formatAmount(hover.point.v)} {unitShort(current?.metal)}</Box>
                 </Box>
               </Box>
             )}

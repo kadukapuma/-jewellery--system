@@ -36,7 +36,7 @@ function Line({ label, value, strong }) {
   );
 }
 
-// Old gold receipt: what the customer handed in, how it was weighed and valued, and what they got for it.
+// Old Gold / Silver receipt: what the customer handed in, how it was weighed and valued, and what they got for it.
 export default function OldGoldSlipPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -72,7 +72,7 @@ export default function OldGoldSlipPage() {
     <>
       <style>{PRINT_CSS}</style>
       <Box className="no-print" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2, alignItems: 'center' }}>
-        <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/old-gold')}>All old gold</Button>
+        <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/old-gold')}>All old gold / silver</Button>
         {receipt.sale_id && <Button onClick={() => navigate(`/sales/${receipt.sale_id}`)}>Bill {receipt.invoice_no}</Button>}
         <Box sx={{ flexGrow: 1 }} />
         <Chip variant="outlined" label={cancelled ? 'Cancelled' : mode.label} color={cancelled ? 'default' : mode.color} />
@@ -106,7 +106,7 @@ export default function OldGoldSlipPage() {
             {shop.shop_phone && <Typography variant="body2">Tel: {shop.shop_phone}</Typography>}
           </Box>
           <Box sx={{ textAlign: 'right' }}>
-            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>{cancelled ? 'CANCELLED' : 'OLD GOLD RECEIPT'}</Typography>
+            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>{cancelled ? 'CANCELLED' : 'OLD GOLD / SILVER RECEIPT'}</Typography>
             <Typography sx={{ fontSize: 18, fontWeight: 700 }}>{receipt.receipt_no}</Typography>
             <Typography variant="body2">{formatDate(receipt.receipt_date)}</Typography>
           </Box>
@@ -154,7 +154,7 @@ export default function OldGoldSlipPage() {
         </Box>
 
         <Box sx={{ borderTop: '1px solid #ddd', mt: 1.5, pt: 1.5 }}>
-          <Line label="Net gold" value={formatWeight(receipt.total_net_weight_g)} />
+          <Line label="Net weight" value={formatWeight(receipt.total_net_weight_g)} />
           {deduction > 0 && <Line label="Deduction" value={`${deduction}% of the day's rate`} />}
           <Line label="Total value" value={formatMoney(receipt.total_value)} strong />
           {receipt.mode === 'cash' && <Line label={`Paid to customer (${receipt.payout_method === 'cash' ? 'cash' : 'bank transfer'})`} value={formatMoney(receipt.total_value)} />}

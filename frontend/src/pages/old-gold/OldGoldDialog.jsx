@@ -21,7 +21,7 @@ import {
 
 const PAYOUT = { cash: 'Cash', bank_transfer: 'Bank transfer' };
 
-// Take in a customer's old gold: pay them now, or keep the value on their account
+// Take in a customer's old gold / silver: pay them now, or keep the value on their account
 // (it pays what they owe first; the rest is an advance for their next bill).
 // editing: a receipt to change completely (reporting database only). Lines keep their saved value.
 export function OldGoldDialog({ editing, onClose, onSaved }) {
@@ -85,7 +85,7 @@ export function OldGoldDialog({ editing, onClose, onSaved }) {
 
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{editing ? `Edit ${editing.receipt_no}` : 'Take in old gold'}</DialogTitle>
+      <DialogTitle>{editing ? `Edit ${editing.receipt_no}` : 'Take in old gold / silver'}</DialogTitle>
       <DialogContent>
         {!setup && !setupError && <LinearProgress />}
         {(error || setupError) && <Alert severity="error" sx={{ mb: 2 }}>{error || setupError}</Alert>}
@@ -172,7 +172,7 @@ export function OldGoldExchangeDialog({ initial, setup, onClose, onDone }) {
   };
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Old gold in exchange</DialogTitle>
+      <DialogTitle>Old Gold / Silver in exchange</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Weigh each piece in front of the customer. Its value at today&apos;s gram price

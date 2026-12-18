@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Jewellery Management System - MySQL 8 schema
 -- Weights: DECIMAL(10,3) grams | Money: DECIMAL(14,2)
--- 1 pound (sovereign) = 8 grams  ->  gram_price = pound_price / 8
+-- Silver uses the entered pound_price directly as gram_price. Gold: 1 pound (sovereign) = 8 grams  ->  gram_price = pound_price / 8
 -- =====================================================================
 
 CREATE DATABASE IF NOT EXISTS jewellery_system
@@ -190,6 +190,7 @@ CREATE TABLE settings (
 CREATE TABLE karats (
   id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name           VARCHAR(10)  NOT NULL UNIQUE,          -- '24K'
+  metal          ENUM('gold','silver') NOT NULL DEFAULT 'gold',
   purity         DECIMAL(5,4) NOT NULL,                 -- 0.9990, 0.9160
   sort_order     INT NOT NULL DEFAULT 0,
   is_active      TINYINT(1) NOT NULL DEFAULT 1,
@@ -1289,12 +1290,17 @@ INSERT INTO tag_templates (name, width_mm, height_mm, barcode_type, fields, is_d
 INSERT INTO karats (name, purity, sort_order) VALUES
   ('24K', 0.9990, 1),
   ('22K', 0.9160, 2);
+-- Reporting copies receive these rows from sync with their original IDs.
+INSERT INTO karats (name, metal, purity, sort_order)
+SELECT 'SILVER 999', 'silver', 0.9990, 101 WHERE @reporting_setup IS NULL
+UNION ALL
+SELECT 'SILVER 925', 'silver', 0.9250, 102 WHERE @reporting_setup IS NULL;
 
 -- ---------------------------------------------------------------------
 -- HANDY VIEW: current price for every karat
 -- ---------------------------------------------------------------------
 CREATE VIEW v_current_gold_prices AS
-SELECT k.id AS karat_id, k.name AS karat, gp.id AS gold_price_id,
+SELECT k.id AS karat_id, k.name AS karat, k.metal, gp.id AS gold_price_id,
        gp.pound_price, gp.gram_price, gp.effective_at
 FROM karats k
 JOIN gold_prices gp ON gp.id = (

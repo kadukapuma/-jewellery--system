@@ -132,21 +132,27 @@ router.get('/', requirePermission('items.view'), async (req, res) => {
 
 // Totals for everything currently in stock, valued at today's prices.
 router.get('/summary', requirePermission('items.view'), async (req, res) => {
-  const [[row]] = await pool.query(
-    `SELECT COUNT(*) AS item_lines,
-            COALESCE(SUM(i.stock_qty), 0) AS pieces,
-            COALESCE(SUM(i.net_weight_g * i.stock_qty), 0) AS gold_weight_g,
-            COALESCE(SUM(((i.net_weight_g + i.wastage_g) * cp.gram_price + i.making_charge) * i.stock_qty), 0) AS value_now,
+  const [rows] = await pool.query(
+    `SELECT k.metal, COUNT(*) AS items, SUM(i.stock_qty) AS qty,
+            SUM(i.net_weight_g * i.stock_qty) AS weight_g,
+            COALESCE(SUM(((i.net_weight_g + i.wastage_g) * cp.gram_price + i.making_charge) * i.stock_qty), 0) AS value,
             SUM(cp.gram_price IS NULL) AS without_price
-     FROM items i LEFT JOIN v_current_gold_prices cp ON cp.karat_id = i.karat_id
-     WHERE i.status IN ('in_stock', 'reserved') AND i.stock_qty > 0`,
+     FROM items i JOIN karats k ON k.id = i.karat_id
+     LEFT JOIN v_current_gold_prices cp ON cp.karat_id = i.karat_id
+     WHERE i.status IN ('in_stock', 'reserved') AND i.stock_qty > 0
+     GROUP BY k.metal ORDER BY k.metal`,
   );
+  const sum = (key) => rows.reduce((total, row) => total + Number(row[key]), 0);
   res.json({
-    item_lines: row.item_lines,
-    pieces: Number(row.pieces),
-    gold_weight_g: Math.round(Number(row.gold_weight_g) * 1000) / 1000,
-    value_now: Math.round(Number(row.value_now) * 100) / 100,
-    without_price: Number(row.without_price || 0),
+    item_lines: sum('items'),
+    pieces: sum('qty'),
+    gold_weight_g: Number(sum('weight_g').toFixed(3)),
+    value_now: Number(sum('value').toFixed(2)),
+    without_price: sum('without_price'),
+    by_metal: rows.map((r) => ({
+      metal: r.metal, items: Number(r.items), qty: Number(r.qty),
+      weight_g: Number(r.weight_g), value: Number(Number(r.value).toFixed(2)),
+    })),
   });
 });
 

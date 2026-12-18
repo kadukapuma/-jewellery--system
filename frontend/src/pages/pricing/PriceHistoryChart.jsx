@@ -1,3 +1,4 @@
+import { unitShort } from '../../utils/metal';
 import { useMemo, useRef, useState } from 'react';
 import { Box, Typography, useTheme } from '@mui/material';
 import { goldHex, ink, stoneHex } from '../../theme';
@@ -13,7 +14,7 @@ function toTime(value) {
 
 // One karat's pound price over time. Step line (a price holds until the next update),
 // crosshair + tooltip on hover, min / max / latest labelled in text.
-export default function PriceHistoryChart({ rows, karat }) {
+export default function PriceHistoryChart({ rows, karat, metal }) {
   const boxRef = useRef(null);
   const dark = useTheme().palette.mode === 'dark';
   const [hover, setHover] = useState(null);
@@ -66,7 +67,7 @@ export default function PriceHistoryChart({ rows, karat }) {
     <Box>
       <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap', mb: 1.5 }}>
         {[
-          ['Latest', latest.pound_price],
+          [metal === 'silver' ? 'Gram price' : 'Latest', latest.pound_price],
           ['Highest', max],
           ['Lowest', min],
         ].map(([label, v]) => (
@@ -81,7 +82,7 @@ export default function PriceHistoryChart({ rows, karat }) {
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
         role="img"
-        aria-label={`${karat} pound price from ${formatAmount(min)} to ${formatAmount(max)}, latest ${formatAmount(latest.pound_price)}`}
+        aria-label={`${karat} ${metal === 'silver' ? 'Gram price' : 'Pound price'} from ${formatAmount(min)} to ${formatAmount(max)}, latest ${formatAmount(latest.pound_price)}`}
         sx={{ position: 'relative', height: H, cursor: 'crosshair' }}
       >
         <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: 'block' }}>
@@ -105,7 +106,7 @@ export default function PriceHistoryChart({ rows, karat }) {
             }}
           >
             <Box sx={{ opacity: 0.7 }}>{formatDateTime(hover.point.effective_at)}</Box>
-            <Box sx={{ fontWeight: 700, fontSize: 14 }}>{formatAmount(hover.point.pound_price)} / pound</Box>
+            <Box sx={{ fontWeight: 700, fontSize: 14 }}>{formatAmount(hover.point.pound_price)} {unitShort(metal)}</Box>
             <Box sx={{ opacity: 0.85 }}>{formatMoney(hover.point.gram_price)} / gram</Box>
           </Box>
         )}

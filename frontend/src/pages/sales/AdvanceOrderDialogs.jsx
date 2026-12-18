@@ -100,7 +100,7 @@ function Totals({ rows }) {
 function keepBlock(item) {
   if (item.status !== 'in_stock' && item.status !== 'reserved') return item.status === 'with_craftsman' ? 'With a craftsman' : 'Not in stock';
   if (!freeQty(item)) return `Every piece is already kept for customers on ${item.reserved_order_no || 'advance orders'}`;
-  if (item.current_gram_price === null) return `No gold price for ${item.karat_name} today. Update gold prices first.`;
+  if (item.current_gram_price === null) return `No price entered for ${item.karat_name}. Update prices first.`;
   return null;
 }
 
@@ -146,7 +146,7 @@ export function NewAdvanceOrderDialog({ onClose, onSaved }) {
         <DialogTitle>
           Keep items for a customer
           <Typography variant="body2" color="text.secondary">
-            The pieces are taken off sale. The price follows the gold rate until the customer pays in full and collects.
+            The pieces are taken off sale. The price follows the rate until the customer pays in full and collects.
           </Typography>
         </DialogTitle>
         <DialogContent>
@@ -355,7 +355,7 @@ export function ReleaseOrderDialog({ order, onClose, onSaved }) {
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
         Hand over {order.order_no}
-        <Typography variant="body2" color="text.secondary">{order.customer_name} · priced at today's gold rate, made into a bill</Typography>
+        <Typography variant="body2" color="text.secondary">{order.customer_name} · priced at today's rate, made into a bill</Typography>
       </DialogTitle>
       <DialogContent>
         {f.error && <Alert severity="error" sx={{ mb: 2 }}>{f.error}</Alert>}

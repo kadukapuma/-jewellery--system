@@ -88,10 +88,10 @@ export default function SettingsPage() {
               </Box>
             </SectionCard>
             <Box sx={{ mt: 2.5 }}>
-              <SectionCard icon={<RecyclingIcon fontSize="small" />} title="Old gold">
+              <SectionCard icon={<RecyclingIcon fontSize="small" />} title="Old Gold / Silver">
                 {field('old_gold_deduction_percent', "Deduction from the day's rate (%)", {
                   type: 'number', inputProps: { min: 0, max: 50, step: 0.5 },
-                  helperText: "Old gold is valued at net weight × today's gram price, less this %. 0 – 50",
+                  helperText: "Old Gold / Silver is valued at net weight × today's gram price, less this %. 0 – 50",
                 })}
               </SectionCard>
             </Box>

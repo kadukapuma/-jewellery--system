@@ -51,7 +51,7 @@ export const createSchema = z.object({
     .optional()
     .nullable(),
   notes: optionalText(255),
-  // Total the counter showed. If the gold price changed since, the bill is not saved.
+  // Total the counter showed. If the price changed since, the bill is not saved.
   expected_total: z.coerce.number().optional().nullable(),
   // Use the customer's advance (unallocated payments) on this bill.
   use_advance: z.boolean().default(true),
@@ -59,7 +59,7 @@ export const createSchema = z.object({
   old_gold: z.object({ lines: oldGoldLinesSchema }).optional().nullable(),
 });
 
-// Makes a bill inside the caller's transaction. Every line is priced at the gold price in force right now,
+// Makes a bill inside the caller's transaction. Every line is priced at the price in force right now,
 // and that price is stored on the line so the bill never changes when the price is updated later.
 // Returns { saleId, change }.
 //   opts.reservedOrderId: pieces kept on this advance order may be sold (they are released from items.reserved_qty).
@@ -100,7 +100,7 @@ export async function createSale(conn, req, data, opts = {}) {
     }
     if (!priceByKarat.has(item.karat_id)) priceByKarat.set(item.karat_id, await getCurrentPrice(conn, item.karat_id));
     const price = priceByKarat.get(item.karat_id);
-    if (!price) throw new HttpError(400, `No gold price entered for ${item.karat_name}. Update gold prices first.`);
+    if (!price) throw new HttpError(400, `No price entered for ${item.karat_name}. Update prices first.`);
 
     const unit = calcItemPrice(item, Number(price.gram_price));
     const range = calcPriceRange(item, Number(price.gram_price));
@@ -145,7 +145,7 @@ export async function createSale(conn, req, data, opts = {}) {
   const total = round2(afterLines - data.discount);
   const discount = round2(subtotal - total);
   if (data.expected_total !== null && data.expected_total !== undefined && Math.abs(data.expected_total - total) > 0.009) {
-    throw new HttpError(409, `The gold price changed while you were billing. New total is ${total.toFixed(2)} — please check and save again.`, 'PRICE_CHANGED');
+    throw new HttpError(409, `The price changed while you were billing. New total is ${total.toFixed(2)} — please check and save again.`, 'PRICE_CHANGED');
   }
 
   // 3. Old gold taken in exchange comes off first. A walk-in cannot get more than the bill;

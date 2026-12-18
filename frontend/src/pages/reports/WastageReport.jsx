@@ -14,7 +14,7 @@ export default function WastageReport({ data }) {
     <>
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Jobs received" value={t.jobs} /></Grid>
-        <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Gold given" value={formatAmount(t.issued_g)} unit="g" /></Grid>
+        <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Metal given" value={formatAmount(t.issued_g)} unit="g" /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="gold" label="Wastage" note="Charged to customers on the bill" value={formatAmount(t.wastage_g)} unit="g" /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="gray" label="Average wastage" value={t.wastage_percent ?? '—'} unit={t.wastage_percent === null ? undefined : '%'} /></Grid>
       </Grid>
@@ -24,7 +24,7 @@ export default function WastageReport({ data }) {
         columns={[
           { label: 'Craftsman', render: (r) => r.name },
           { label: 'Jobs', align: 'right', render: (r) => r.jobs },
-          { label: 'Gold given', align: 'right', nowrap: true, render: (r) => formatWeight(r.issued_g) },
+          { label: 'Metal given', align: 'right', nowrap: true, render: (r) => formatWeight(r.issued_g) },
           { label: 'Pieces back', align: 'right', nowrap: true, render: (r) => formatWeight(r.returned_g) },
           { label: 'Wastage', align: 'right', nowrap: true, render: (r) => formatWeight(r.wastage_g) },
           { label: 'Wastage %', align: 'right', render: (r) => <Typography variant="body2" sx={{ fontWeight: 600 }}>{pct(r.wastage_percent)}</Typography> },
@@ -32,7 +32,7 @@ export default function WastageReport({ data }) {
           { label: 'Fees', align: 'right', render: (r) => formatMoney(r.fees) },
         ]}
         onCsv={() => downloadCsv(file('wastage_by_craftsman'), [
-          { label: 'Craftsman', value: (r) => r.name }, { label: 'Jobs', value: (r) => r.jobs }, { label: 'Gold given (g)', value: (r) => r.issued_g },
+          { label: 'Craftsman', value: (r) => r.name }, { label: 'Jobs', value: (r) => r.jobs }, { label: 'Metal given (g)', value: (r) => r.issued_g },
           { label: 'Pieces back (g)', value: (r) => r.returned_g }, { label: 'Wastage (g)', value: (r) => r.wastage_g },
           { label: 'Wastage %', value: (r) => r.wastage_percent }, { label: 'Avg days', value: (r) => r.avg_days }, { label: 'Fees', value: (r) => r.fees },
         ], data.by_craftsman)}

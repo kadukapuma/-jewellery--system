@@ -61,7 +61,7 @@ function priceProblem(p, canDiscount, isAdmin) {
 
 const newPayment = (method = 'cash') => ({ method, amount: '', reference_no: '' });
 
-// The sales counter: scan items, price them at the gold rate right now, take payment.
+// The sales counter: scan items, price them at the rate right now, take payment.
 export default function PosPage() {
   const { can, user } = useAuth();
   const isAdmin = user.is_super_admin;
@@ -132,7 +132,7 @@ export default function PosPage() {
   const discountTotal = round2(subtotal - total);
   const hasPriceError = lines.some((l) => l.problem?.level === 'error');
   const received = round2(payments.reduce((s, p) => s + (Number(p.amount) || 0), 0));
-  // Old gold taken in exchange comes off first. A walk-in cannot get more than the bill;
+  // Old Gold / Silver taken in exchange comes off first. A walk-in cannot get more than the bill;
   // a customer's extra stays with the shop as their advance.
   const oldGoldSum = oldGoldTotal(oldGold, oldGoldSetup);
   const oldGoldUsed = round2(Math.min(oldGoldSum.value, total));
@@ -200,7 +200,7 @@ export default function PosPage() {
     setPayments((prev) => (prev.length === 1 && prev[0].auto && prev[0].amount !== toPay ? [{ ...prev[0], amount: toPay || '' }] : prev));
   }, [toPay]);
 
-  // Re-read prices if the gold price changed while billing; prices go back to the new max.
+  // Re-read prices if the price changed while billing; prices go back to the new max.
   const refreshPrices = async () => {
     const fresh = await Promise.all(cart.map((c) => api.get(`/items/${c.item.id}`)
       .then((r) => ({ ...c, item: r.data, unitPrice: String(r.data.price_max_now), discountText: undefined }))));
@@ -212,7 +212,7 @@ export default function PosPage() {
     if (!cart.length) { setError('Scan at least one item'); return; }
     if (hasPriceError) { setError('Fix the prices marked in red'); return; }
     if (balance > 0 && !customer) { setError('The bill is not fully paid. Choose a customer to give credit, or take the full amount.'); return; }
-    if (oldGoldExtra > 0 && !customer) { setError('The old gold is worth more than the bill. Choose the customer to keep the rest as an advance.'); return; }
+    if (oldGoldExtra > 0 && !customer) { setError('The old gold / silver is worth more than the bill. Choose the customer to keep the rest as an advance.'); return; }
     if (payments.some((p) => Number(p.amount) > 0 && needsBankAccount(p.method) && !p.bank_account_id)) {
       setError('Choose the bank account for each card / bank transfer / cheque payment');
       return;
@@ -242,7 +242,7 @@ export default function PosPage() {
         navigate(`/sales/${reportingEdit.id}`, { replace: true });
         return;
       }
-      notify(`Bill ${res.data.invoice_no} saved${oldGoldUsed > 0 ? ` · old gold ${formatMoney(oldGoldUsed)}` : ''}${advanceUsed > 0 ? ` · advance used ${formatMoney(advanceUsed)}` : ''}${res.data.change ? ` · give change ${formatMoney(res.data.change)}` : ''}`);
+      notify(`Bill ${res.data.invoice_no} saved${oldGoldUsed > 0 ? ` · old gold / silver ${formatMoney(oldGoldUsed)}` : ''}${advanceUsed > 0 ? ` · advance used ${formatMoney(advanceUsed)}` : ''}${res.data.change ? ` · give change ${formatMoney(res.data.change)}` : ''}`);
       navigate(`/sales/${res.data.id}`, { state: { justCreated: true, change: res.data.change } });
     } catch (err) {
       setError(errorMessage(err));
@@ -332,7 +332,7 @@ export default function PosPage() {
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>{l.item.name}</Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {l.item.item_code} · {l.item.karat_name} · {formatMoney(l.item.current_gram_price)}/g
+                      {l.item.item_code} · {l.item.karat_name} · {formatMoney(l.item.current_gram_price)} / g
                     </Typography>
                   </TableCell>
                   <TableCell align="center">
@@ -408,8 +408,8 @@ export default function PosPage() {
         <Box sx={{ ...row, px: 2, py: 1.25, bgcolor: stone[50], flexWrap: 'wrap' }}>
           <Typography variant="caption" color="text.secondary">
             {rates.length
-              ? `Gold rate: ${rates.map(([k, r]) => `${k} ${formatMoney(r)}/g`).join(' · ')} — fixed on the bill when you save`
-              : 'Prices follow today’s gold rate'}
+              ? `Rates: ${rates.map(([k, r]) => `${k} ${formatMoney(r)} / g`).join(' · ')} — fixed on the bill when you save`
+              : 'Prices follow today’s rate'}
           </Typography>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {pieces} {pieces === 1 ? 'piece' : 'pieces'} · {formatMoney(afterLines)}
@@ -439,13 +439,13 @@ export default function PosPage() {
             <SalesmanPicker value={salesman} onChange={setSalesman} />
           </Box>
 
-          {/* Old gold exchange */}
+          {/* Old Gold / Silver exchange */}
           {can('old_gold.create') && oldGoldSetup && (
             <Box sx={{ border: `1px solid ${stone[200]}`, borderRadius: '14px', px: 1.5, py: 1 }}>
               <Box sx={row}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                   <RecyclingIcon fontSize="small" sx={{ color: gold[700] }} />
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>Old gold</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>Old Gold / Silver</Typography>
                   {oldGold.length > 0 && <Typography variant="body2" color="text.secondary">{formatMoney(oldGoldSum.value)}</Typography>}
                 </Box>
                 <Box sx={{ display: 'flex', flexShrink: 0 }}>
@@ -564,7 +564,7 @@ export default function PosPage() {
             )}
             {oldGoldUsed > 0 && (
               <Box sx={row}>
-                <Typography variant="body2" sx={onGold}>Old gold ({formatWeight(oldGoldSum.net)})</Typography>
+                <Typography variant="body2" sx={onGold}>Old Gold / Silver ({formatWeight(oldGoldSum.net)})</Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>− {formatMoney(oldGoldUsed)}</Typography>
               </Box>
             )}

@@ -1,3 +1,4 @@
+import { METALS, karatMenuItems } from '../../utils/metal';
 import { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
@@ -38,7 +39,7 @@ function itemDeleteBlock(i) {
   if (i.status === 'sold') return 'it is on a bill. Cancel the bill first, or mark the item Inactive.';
   if (i.source === 'purchase') return 'it came from a purchase. Delete that purchase instead (from Purchases).';
   if (i.source === 'craft') return 'it was made by a craftsman and has job history. Mark it Inactive instead.';
-  if (i.source === 'old_gold') return 'it came from old gold taken from a customer. Cancel that old gold receipt instead.';
+  if (i.source === 'old_gold') return 'it came from old gold / silver taken from a customer. Cancel that old gold / silver receipt instead.';
   if (i.status === 'with_craftsman') return 'it is with a craftsman. Cancel the craft job first.';
   if (i.reserved_qty > 0) return `${i.reserved_qty} piece(s) are kept for customers on advance order ${i.reserved_order_no}. Cancel that order first.`;
   return null;
@@ -130,7 +131,7 @@ export default function ItemsPage() {
     <>
       <PageHeader
         title="Items"
-        subtitle="Every piece and biscuit in the shop, priced at today's gold rate"
+        subtitle="Every piece and biscuit in the shop, priced at today's rate"
         actions={
           <Box sx={{ display: 'flex', gap: 1 }}>
             {canPrint && selected.size > 0 && (
@@ -151,11 +152,13 @@ export default function ItemsPage() {
             <StatCard tone="gold" label="Pieces in stock" note={`${summary.item_lines} item lines`} value={formatAmount(summary.pieces)} />
           </Grid>
           <Grid size={{ xs: 12, sm: 4 }}>
-            <StatCard tone="light" label="Gold in stock" note="Net weight of all pieces" value={formatAmount(summary.gold_weight_g)} unit="g" />
+            <StatCard tone="light" label="Metal in stock" note="Net weight of all pieces" value={formatAmount(summary.gold_weight_g)} unit="g" />
           </Grid>
           <Grid size={{ xs: 12, sm: 4 }}>
             <StatCard tone="gray" label="Stock value today" value={formatAmount(Math.round(summary.value_now))}
-              note={summary.without_price ? `${summary.without_price} line(s) have no gold price yet` : 'At today’s gold price'}
+              note={METALS.map(({ value, label }) =>
+                label + ' ' + formatAmount(summary.by_metal?.find((r) => r.metal === value)?.value ?? 0)
+              ).join(' · ') + (summary.without_price ? ` · ${summary.without_price} unpriced` : '')}
               to={can('gold_prices.view') ? '/gold-prices' : undefined} />
           </Grid>
         </Grid>
@@ -176,9 +179,9 @@ export default function ItemsPage() {
             <MenuItem value="">All</MenuItem>
             {categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
           </TextField>
-          <TextField select label="Karat" value={filters.karat_id} onChange={setFilter('karat_id')} sx={{ width: 120 }}>
+          <TextField select label="Karat / Silver grade" value={filters.karat_id} onChange={setFilter('karat_id')} sx={{ width: 190 }}>
             <MenuItem value="">All</MenuItem>
-            {karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>)}
+            {karatMenuItems(karats)}
           </TextField>
           <TextField select label="Status" value={filters.status} onChange={setFilter('status')} sx={{ width: 160 }}>
             <MenuItem value="all">All</MenuItem>

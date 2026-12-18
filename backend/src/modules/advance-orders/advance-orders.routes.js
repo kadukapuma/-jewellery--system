@@ -21,7 +21,7 @@ import { notFreeReason, syncReservedStatus } from '../items/items.service.js';
 // Advance orders: a customer picks pieces they cannot pay for yet.
 //   active   - the pieces are kept aside (items.reserved_qty; status 'reserved' once every piece of the item is kept);
 //              the customer pays bit by bit. One or more pieces of a multi-piece item line can be kept.
-//              Nothing is priced yet: the price follows the gold rate every day.
+//              Nothing is priced yet: the price follows the rate every day.
 //   released - paid in full at the day's price: the pieces went out on a normal bill (sale_id), and the
 //              order's receipts were put on that bill. Anything paid beyond the price is the customer's advance.
 //   cancelled- the pieces are back on sale. The shop may keep a deduction; the rest of the money is given
@@ -98,7 +98,7 @@ const ORDER_SELECT = `
   JOIN users u ON u.id = o.created_by
   ${BANK_JOIN_SQL('o')}`;
 
-// Pieces of the orders, each priced at today's gold rate (null when the karat has no price yet).
+// Pieces of the orders, each priced at today's rate (null when the karat has no price yet).
 async function orderLines(db, orderIds) {
   if (!orderIds.length) return new Map();
   const [rows] = await db.query(
@@ -293,7 +293,7 @@ router.post('/:id/payments', requirePermission('advance_orders.payment'), async 
     const order = await findOrder(conn, id, true);
     if (order.status !== 'active') throw new HttpError(400, `${order.order_no} is already ${order.status}`);
     if (order.balance_now !== null && data.amount > order.balance_now + 0.005) {
-      throw new HttpError(400, `Only ${order.balance_now.toFixed(2)} is left to pay at today's gold rate`);
+      throw new HttpError(400, `Only ${order.balance_now.toFixed(2)} is left to pay at today's rate`);
     }
     await addReceipt(conn, req, order, data.payment_date, data, 'Payment for order');
   });
@@ -327,7 +327,7 @@ router.post('/:id/release', requirePermission('advance_orders.release'), registe
       "UPDATE advance_orders SET status = 'released', sale_id = ?, released_date = ? WHERE id = ?",
       [saleId, await dbToday(conn), id],
     );
-    // Paid beyond today's price (the gold rate fell): that money is now the customer's advance.
+    // Paid beyond today's price (the rate fell): that money is now the customer's advance.
     await applyCustomerAdvances(conn, order.customer_id);
     await writeAudit(conn, req, { action: 'release', table: 'advance_orders', recordId: id, newValues: { sale_id: saleId, paid_before: order.paid_amount } });
     return { saleId, change };

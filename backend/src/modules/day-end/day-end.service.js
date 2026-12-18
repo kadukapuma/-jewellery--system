@@ -31,9 +31,9 @@ async function salesSection(db, d) {
     day,
   );
   const [byKarat] = await db.query(
-    `SELECT k.name AS label, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
+    `SELECT k.name AS label, k.metal, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
      FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN karats k ON k.id = sl.karat_id
-     WHERE s.status = 'completed' AND ${ON_DAY('s.sale_date')} GROUP BY k.id ORDER BY amount DESC`,
+     WHERE s.status = 'completed' AND ${ON_DAY('s.sale_date')} GROUP BY k.id, k.metal ORDER BY k.metal, amount DESC`,
     day,
   );
   const [byCategory] = await db.query(
@@ -187,14 +187,14 @@ async function expensesSection(db, d) {
 
 async function craftsmenSection(db, d) {
   const [issued] = await db.query(
-    `SELECT j.id, j.job_no, j.job_type, c.name AS craftsman, cat.name AS category, k.name AS karat, j.description,
+    `SELECT j.id, j.job_no, j.job_type, c.name AS craftsman, cat.name AS category, k.name AS karat, k.metal, j.description,
             j.issued_weight_g, j.craftsman_fee, j.status
      FROM craft_jobs j JOIN craftsmen c ON c.id = j.craftsman_id JOIN categories cat ON cat.id = j.category_id JOIN karats k ON k.id = j.karat_id
      WHERE j.issue_date = ? ORDER BY j.id`,
     [d],
   );
   const [completed] = await db.query(
-    `SELECT j.id, j.job_no, c.name AS craftsman, cat.name AS category, k.name AS karat, j.description,
+    `SELECT j.id, j.job_no, c.name AS craftsman, cat.name AS category, k.name AS karat, k.metal, j.description,
             j.issued_weight_g, j.returned_weight_g, j.wastage_g, j.craftsman_fee, i.item_code
      FROM craft_jobs j JOIN craftsmen c ON c.id = j.craftsman_id JOIN categories cat ON cat.id = j.category_id
      JOIN karats k ON k.id = j.karat_id LEFT JOIN items i ON i.id = j.item_id
@@ -209,7 +209,7 @@ async function craftsmenSection(db, d) {
   );
   // Gold given / taken back outside the normal issue -> return -> wastage of a job.
   const [adjustments] = await db.query(
-    `SELECT l.id, c.name AS craftsman, k.name AS karat, l.txn_type, l.weight_g, l.notes, j.job_no
+    `SELECT l.id, c.name AS craftsman, k.name AS karat, k.metal, l.txn_type, l.weight_g, l.notes, j.job_no
      FROM craftsman_gold_ledger l JOIN craftsmen c ON c.id = l.craftsman_id JOIN karats k ON k.id = l.karat_id
      LEFT JOIN craft_jobs j ON j.id = l.craft_job_id
      WHERE l.txn_date = ? AND l.txn_type IN ('extra_issue', 'gold_returned', 'adjustment') ORDER BY l.id`,
@@ -312,10 +312,10 @@ async function oldGoldSection(db, d) {
     [d],
   );
   const [byKarat] = await db.query(
-    `SELECT k.name AS label, COUNT(*) AS pieces, SUM(l.net_weight_g) AS weight_g, SUM(l.value) AS amount
+    `SELECT k.name AS label, k.metal, COUNT(*) AS pieces, SUM(l.net_weight_g) AS weight_g, SUM(l.value) AS amount
      FROM old_gold_lines l JOIN old_gold_receipts g ON g.id = l.receipt_id JOIN karats k ON k.id = l.karat_id
      WHERE g.status = 'active' AND g.receipt_date = ?
-     GROUP BY k.id ORDER BY k.sort_order, k.id`,
+     GROUP BY k.id, k.metal ORDER BY k.metal, k.sort_order, k.id`,
     [d],
   );
   const list = num3(num2(rows, ['total_value']), ['total_net_weight_g']).map((r) => ({ ...r, pieces: Number(r.pieces) }));
@@ -345,7 +345,7 @@ async function stockSection(db, d, showCost) {
     [d, d],
   );
   const [added] = await db.query(
-    `SELECT i.id, i.item_code, i.name, c.name AS category, k.name AS karat, i.source, i.net_weight_g, i.stock_qty, i.cost_price, i.status
+    `SELECT i.id, i.item_code, i.name, c.name AS category, k.name AS karat, k.metal, i.source, i.net_weight_g, i.stock_qty, i.cost_price, i.status
      FROM items i JOIN categories c ON c.id = i.category_id JOIN karats k ON k.id = i.karat_id
      WHERE ${ON_DAY('i.created_at')} ORDER BY i.id`,
     [d, d],

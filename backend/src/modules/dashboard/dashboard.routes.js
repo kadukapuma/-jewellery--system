@@ -12,7 +12,8 @@ router.get('/', requirePermission('dashboard.view'), async (req, res) => {
   const result = { gold_prices: null, live_gold: null, sales: null, inventory: null, purchases: null, workshop: null, customers: null };
 
   if (has(req, 'gold_prices.view')) {
-    result.gold_prices = { grams_per_pound: await getGramsPerPound(), prices: await getCurrentPrices() };
+    const gramsPerPound = await getGramsPerPound();
+    result.gold_prices = { grams_per_pound: gramsPerPound, prices: await getCurrentPrices(undefined, gramsPerPound) };
     result.live_gold = await getLiveGoldPrice();
   }
 

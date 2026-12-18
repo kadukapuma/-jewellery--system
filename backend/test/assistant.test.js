@@ -114,3 +114,12 @@ test('rejects empty question', async () => {
   const { status } = await call(makeApp({}), 'POST', '/api/assistant/ask', { text: '  ' });
   assert.equal(status, 400);
 });
+
+test('silver questions use the price intent and retain the requested grade', () => {
+  for (const question of ['silver', 'Silver price', 'Silver 925 rate']) {
+    const { intent, args } = understand(question);
+    assert.equal(intent, 'gold_price');
+    assert.equal(args.metal, 'silver');
+  }
+  assert.equal(understand('Silver 925 rate').args.karat, '925');
+});

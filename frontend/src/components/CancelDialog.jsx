@@ -20,7 +20,7 @@ import { gold, stone } from '../theme';
 // Everything a cancel changes besides the record itself, as sent by the server (utils/cancelEffects.js).
 const AREAS = {
   stock: { label: 'Stock', icon: InventoryIcon },
-  old_gold: { label: 'Old gold', icon: RecyclingIcon },
+  old_gold: { label: 'Old Gold / Silver', icon: RecyclingIcon },
   gold: { label: 'Hand back', icon: DiamondIcon },
   receipt: { label: 'Receipts', icon: RequestQuoteIcon },
   bill: { label: 'Bills', icon: ReceiptIcon },

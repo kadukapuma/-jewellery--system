@@ -24,6 +24,7 @@ try {
   const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = ?', [rep]);
   if (n === 0) {
     const sql = fs.readFileSync(schemaPath, 'utf8').replace(/\bjewellery_system\b/g, rep);
+    await conn.query('SET @reporting_setup = 1');
     await conn.query(sql);
     await conn.query(`USE \`${rep}\``);
     await ensureMigrationsTable(conn);

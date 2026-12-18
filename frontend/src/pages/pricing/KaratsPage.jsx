@@ -1,3 +1,4 @@
+import { metalLabel } from '../../utils/metal';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Button, Card, Chip, IconButton, LinearProgress, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
@@ -59,10 +60,10 @@ export default function KaratsPage() {
   return (
     <>
       <PageHeader
-        title="Karats"
-        subtitle="Gold purities the shop prices and sells. Disabled karats are hidden from price setup."
+        title="Karats & Silver Grades"
+        subtitle="Gold and silver purities the shop prices and sells. Disabled karats are hidden from price setup."
         actions={can('karats.create') && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing({})}>Add karat</Button>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing({})}>Add karat / grade</Button>
         )}
       />
       <Card>
@@ -72,7 +73,8 @@ export default function KaratsPage() {
             <TableHead>
               <TableRow>
                 <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
-                <TableCell>Karat</TableCell>
+                <TableCell>Karat / grade</TableCell>
+                <TableCell>Metal</TableCell>
                 <TableCell>Purity</TableCell>
                 <TableCell>Order</TableCell>
                 <TableCell>Saved prices</TableCell>
@@ -85,6 +87,7 @@ export default function KaratsPage() {
                 <TableRow key={k.id} hover>
                   <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                   <TableCell><Typography variant="body2" sx={{ fontWeight: 600 }}>{k.name}</Typography></TableCell>
+                  <TableCell>{metalLabel(k.metal)}</TableCell>
                   <TableCell>{(k.purity * 100).toFixed(1)}% <Typography component="span" variant="caption" color="text.secondary">({k.purity})</Typography></TableCell>
                   <TableCell>{k.sort_order}</TableCell>
                   <TableCell>{k.price_count}</TableCell>
@@ -97,13 +100,13 @@ export default function KaratsPage() {
                     )}
                     {can('karats.delete') && (
                       <DeleteButton onClick={() => setDeleting(k)}
-                        blockedReason={k.price_count > 0 ? 'gold prices were entered for it (old bills use them). Mark it Inactive to stop using it.' : null} />
+                        blockedReason={k.price_count > 0 ? 'prices were entered for it (old bills use them). Mark it Inactive to stop using it.' : null} />
                     )}
                   </TableCell>
                 </TableRow>
               ))}
               {!loading && !karats.length && (
-                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 4, color: 'text.secondary' }}>No karats yet</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 4, color: 'text.secondary' }}>No karats yet</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

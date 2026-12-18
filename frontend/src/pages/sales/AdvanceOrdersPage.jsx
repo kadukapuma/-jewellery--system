@@ -28,7 +28,7 @@ export const ADVANCE_STATUS = {
 
 const TABS = [['active', 'Open'], ['released', 'Handed over'], ['cancelled', 'Cancelled'], ['all', 'All']];
 
-// Money still to pay on an open order, at today's gold rate.
+// Money still to pay on an open order, at today's rate.
 export function OrderMoney({ order }) {
   if (order.status === 'released') {
     return <>{formatMoney(order.sale_total)}<Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>bill {order.invoice_no}</Typography></>;
@@ -41,7 +41,7 @@ export function OrderMoney({ order }) {
       </>
     );
   }
-  if (order.missing_price) return <Typography variant="body2" color="warning.main">No gold price today</Typography>;
+  if (order.missing_price) return <Typography variant="body2" color="warning.main">No price today</Typography>;
   return (
     <>
       {formatMoney(order.value_now)}
@@ -91,7 +91,7 @@ export default function AdvanceOrdersPage() {
     <>
       <PageHeader
         title="Advance orders"
-        subtitle="Items kept for a customer who pays over time. Priced at the gold rate on the day they collect."
+        subtitle="Items kept for a customer who pays over time. Priced at the rate on the day they collect."
         actions={can('advance_orders.create') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => open('new')}>Keep items for customer</Button>}
       />
       <Card>

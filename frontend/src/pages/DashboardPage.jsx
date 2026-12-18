@@ -1,3 +1,4 @@
+import { unitShort } from '../utils/metal';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -158,8 +159,9 @@ export default function DashboardPage() {
         .map((r) => Number(r.pound_price));
       return {
         key: `k-${p.karat_id}`,
-        badge: String(p.karat).replace(/\s+/g, '').slice(0, 4),
-        name: `${p.karat} · per pound`,
+        metal: p.metal,
+        badge: p.metal === 'silver' ? p.karat.slice(-3) : String(p.karat).replace(/\s+/g, '').slice(0, 4),
+        name: `${p.karat} · ${unitShort(p.metal)}`,
         value: p.pound_price,
         change: p.change_percent ?? null,
         spark,
@@ -199,7 +201,7 @@ export default function DashboardPage() {
     },
     data?.live_gold && data.live_gold.status !== 'success' && {
       key: 'live',
-      node: data.live_gold.status === 'not_configured' ? 'Live world gold prices are off — add METALS_DEV_API_KEY to backend/.env to switch them on.' : `Live gold price: ${data.live_gold.message}`,
+      node: data.live_gold.status === 'not_configured' ? 'Live world gold prices are off — add GOLD_PRICE_URL to backend/.env to switch them on.' : `Live gold price: ${data.live_gold.message}`,
     },
   ].filter(Boolean);
 
@@ -308,7 +310,7 @@ export default function DashboardPage() {
           sx={{ borderRadius: '18px' }}
           action={can('gold_prices.update') && <Button color="inherit" size="small" onClick={() => navigate('/gold-prices')}>Update prices</Button>}
         >
-          Today's gold price is not entered yet for {missingToday.map((p) => p.karat).join(', ')}.
+          Today's price is not entered yet for {missingToday.map((p) => `${p.karat} ${unitShort(p.metal)}`).join(', ')}.
         </Alert>
       )}
 

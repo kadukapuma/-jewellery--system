@@ -41,7 +41,7 @@ export async function getDeductionPercent(db) {
   return Number.isFinite(value) && value >= 0 && value < 100 ? value : 0;
 }
 
-// Prices every piece at the gold price in force now. With `req`, also checks the value each
+// Prices every piece at the price in force now. With `req`, also checks the value each
 // piece is given: lower is fine, above the calculated value only an Admin.
 export async function priceOldGoldLines(db, lines, req = null) {
   const deduction = await getDeductionPercent(db);
@@ -54,7 +54,7 @@ export async function priceOldGoldLines(db, lines, req = null) {
     if (!karat?.is_active) throw new HttpError(400, `Piece ${index + 1}: choose an active karat`);
     if (!priceByKarat.has(line.karat_id)) priceByKarat.set(line.karat_id, await getCurrentPrice(db, line.karat_id));
     const price = priceByKarat.get(line.karat_id);
-    if (!price) throw new HttpError(400, `No gold price entered for ${karat.name}. Update gold prices first.`);
+    if (!price) throw new HttpError(400, `No price entered for ${karat.name}. Update prices first.`);
     const gram = Number(price.gram_price);
     const { net_weight_g, value: calc } = calcOldGoldValue(line, gram, deduction);
     const value = round2(line.value ?? calc);

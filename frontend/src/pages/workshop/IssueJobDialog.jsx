@@ -1,3 +1,4 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, InputAdornment, MenuItem, Switch,
@@ -44,7 +45,7 @@ function GoldBox({ item, children }) {
   );
 }
 
-// Give gold to a craftsman: for a new piece, to make a saved item, or with one of our stock pieces to repair.
+// Give metal to a craftsman: for a new piece, to make a saved item, or with one of our stock pieces to repair.
 // (A customer's own item to repair goes through Customer Repairs.)
 export default function IssueJobDialog({ onClose, onSaved }) {
   const notify = useNotify();
@@ -62,7 +63,7 @@ export default function IssueJobDialog({ onClose, onSaved }) {
     craftsman_id: '', category_id: '', karat_id: '', description: '', issue_date: todayYmd(),
     target_weight_g: '', issued_weight_g: '', extra_weight_g: '', making_charge: '', craftsman_fee: '',
   });
-  const [useHeld, setUseHeld] = useState(true); // use the gold he already holds for this job
+  const [useHeld, setUseHeld] = useState(true); // use the metal he already holds for this job
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -129,7 +130,7 @@ export default function IssueJobDialog({ onClose, onSaved }) {
       return;
     }
     setSourceItem(item);
-    // Keeps the gold for the job if it is already entered.
+    // Keeps the metal for the job if it is already entered.
     setForm((f) => ({ ...f, karat_id: item.karat_id, issued_weight_g: f.issued_weight_g || item.net_weight_g }));
     setErrors((e) => ({ ...e, source: undefined }));
   }, 'source');
@@ -138,15 +139,15 @@ export default function IssueJobDialog({ onClose, onSaved }) {
   const usesSaved = jobType !== 'new';
   const extra = Number(form.extra_weight_g) || 0;
   const reworkTotal = rework && savedItem ? round3(Number(savedItem.net_weight_g) + extra) : null;
-  // Gold the chosen craftsman still holds from before; part of it can go into this job.
+  // Metal the chosen craftsman still holds from before; part of it can go into this job.
   const craftsman = craftsmen.find((c) => c.id === form.craftsman_id);
-  // Held gold is kept per karat: only gold of the job's karat can go into it.
+  // Held metal is kept per karat: only metal of the job's karat can go into it.
   const heldList = (craftsman?.gold_by_karat || []).filter((g) => g.gold_g > 0);
   const karatName = karats.find((k) => k.id === form.karat_id)?.name || savedItem?.karat_name || '';
   const holds = form.karat_id ? Math.max(0, heldList.find((g) => g.karat_id === form.karat_id)?.gold_g ?? 0) : 0;
   const heldOther = heldList.filter((g) => g.karat_id !== form.karat_id);
-  const looseGiven = rework ? extra : Number(form.issued_weight_g) || 0; // what held gold can stand in for
-  // His gold is used first (unless switched off); only the rest is new gold from the shop.
+  const looseGiven = rework ? extra : Number(form.issued_weight_g) || 0; // what held metal can stand in for
+  // His metal is used first (unless switched off); only the rest is new metal from the shop.
   const heldUsed = useHeld ? round3(Math.min(holds, looseGiven)) : 0;
   const newGold = round3(looseGiven - heldUsed);
   const enoughHeld = useHeld && holds > 0 && looseGiven > 0 && newGold <= 0;
@@ -160,11 +161,11 @@ export default function IssueJobDialog({ onClose, onSaved }) {
     if (usesSaved && !savedItem) e.item_id = 'Find the saved item by barcode, or Select item';
     if (!usesSaved && !form.category_id) e.category_id = 'Choose what is being made';
     if (!usesSaved && !form.karat_id) e.karat_id = 'Choose a karat';
-    if (!rework && !(Number(form.issued_weight_g) > 0)) e.issued_weight_g = 'Enter the gold weight';
+    if (!rework && !(Number(form.issued_weight_g) > 0)) e.issued_weight_g = 'Enter the metal weight';
     if (rework && extra < 0) e.extra_weight_g = 'Cannot be negative';
-    if (!rework && source === 'stock' && !sourceItem && !enoughHeld) e.source = 'Find the gold item by barcode';
+    if (!rework && source === 'stock' && !sourceItem && !enoughHeld) e.source = 'Find the metal item by barcode';
     if (form.target_weight_g !== '' && !(target > 0)) e.target_weight_g = 'Weight must be above 0';
-    else if (target > 0 && totalGiven > 0 && target > totalGiven) e.target_weight_g = `Cannot be more than the gold for the job (${formatWeight(totalGiven)})`;
+    else if (target > 0 && totalGiven > 0 && target > totalGiven) e.target_weight_g = `Cannot be more than the metal for the job (${formatWeight(totalGiven)})`;
     if (sourceItem && newGold > Number(sourceItem.net_weight_g)) e.issued_weight_g = `At most ${formatWeight(round3(Number(sourceItem.net_weight_g) + heldUsed))}`;
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -184,7 +185,7 @@ export default function IssueJobDialog({ onClose, onSaved }) {
         craftsman_fee: Number(form.craftsman_fee) || 0,
         source_item_id: !rework && source === 'stock' && !enoughHeld ? sourceItem.id : null,
       });
-      const heldNote = heldUsed > 0 ? ` (${formatWeight(heldUsed)} from gold he already had)` : '';
+      const heldNote = heldUsed > 0 ? ` (${formatWeight(heldUsed)} from metal he already had)` : '';
       notify(rework
         ? `${res.data.job_no}: ${savedItem.item_code} given to ${res.data.craftsman_name}${heldNote}`
         : `${res.data.job_no}: ${formatWeight(res.data.issued_weight_g)} given to ${res.data.craftsman_name}${heldNote}`);
@@ -270,9 +271,9 @@ export default function IssueJobDialog({ onClose, onSaved }) {
           </Grid>
         </FormSection>
 
-        <FormSection title="Weight & gold">
+        <FormSection title="Weight & metal">
           <Grid size={{ xs: 12, sm: 6 }}>
-            {field('karat_id', 'Karat', { select: true, required: !usesSaved, disabled: !!sourceItem || usesSaved, children: karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>) })}
+            {field('karat_id', 'Karat / Silver grade', { select: true, required: !usesSaved, disabled: !!sourceItem || usesSaved, children: karatMenuItems(karats) })}
           </Grid>
           <Grid size={{ xs: 12, sm: 6 }}>
             {field('target_weight_g', rework ? 'Weight wanted after the work' : 'Piece weight wanted', {
@@ -281,14 +282,14 @@ export default function IssueJobDialog({ onClose, onSaved }) {
           </Grid>
           {rework ? (
             <Grid size={{ xs: 12, sm: 6 }}>
-              {field('extra_weight_g', 'Extra gold added', {
+              {field('extra_weight_g', 'Extra metal added', {
                 ...grams, placeholder: '0',
-                helperText: reworkTotal !== null ? `Total with the piece ${formatWeight(reworkTotal)} (piece ${formatWeight(savedItem.net_weight_g)})` : 'Gold, if any',
+                helperText: reworkTotal !== null ? `Total with the piece ${formatWeight(reworkTotal)} (piece ${formatWeight(savedItem.net_weight_g)})` : 'Metal, if any',
               })}
             </Grid>
           ) : (
             <Grid size={{ xs: 12, sm: 6 }}>
-              {field('issued_weight_g', 'Gold for the job', {
+              {field('issued_weight_g', 'Metal for the job', {
                 required: true, ...grams,
                 helperText: target > 0 && looseGiven >= target ? `Allows ${formatWeight(round3(looseGiven - target))} for wastage` : 'Piece weight + wastage allowance',
               })}
@@ -302,17 +303,17 @@ export default function IssueJobDialog({ onClose, onSaved }) {
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {craftsman.name} already holds {formatWeight(holds)} of {karatName}
                   </Typography>
-                  <FormControlLabel sx={{ mr: 0 }} label={<Typography variant="body2">Use the gold he already has</Typography>}
+                  <FormControlLabel sx={{ mr: 0 }} label={<Typography variant="body2">Use the metal he already has</Typography>}
                     control={<Switch size="small" checked={useHeld} onChange={(e) => setUseHeld(e.target.checked)} />} />
                 </Box>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                   {!useHeld
-                    ? `Not used · all ${looseGiven > 0 ? formatWeight(looseGiven) + ' ' : ''}gold for this job is new · his ${formatWeight(holds)} stays with him`
+                    ? `Not used · all ${looseGiven > 0 ? formatWeight(looseGiven) + ' ' : ''}metal for this job is new · his ${formatWeight(holds)} stays with him`
                     : looseGiven > 0
                     ? enoughHeld
-                      ? `All ${formatWeight(looseGiven)} comes from his gold · no new gold to give · ${formatWeight(round3(holds - heldUsed))} stays with him`
-                      : `${formatWeight(heldUsed)} from his gold (all he has) · give ${formatWeight(newGold)} of new gold`
-                    : `His gold is used first for this job${rework ? '' : '; enter the gold for the job'}`}
+                      ? `All ${formatWeight(looseGiven)} comes from his metal · no new metal to give · ${formatWeight(round3(holds - heldUsed))} stays with him`
+                      : `${formatWeight(heldUsed)} from his metal (all he has) · give ${formatWeight(newGold)} of new metal`
+                    : `His metal is used first for this job${rework ? '' : '; enter the metal for the job'}`}
                 </Typography>
               </Box>
             </Grid>
@@ -333,14 +334,14 @@ export default function IssueJobDialog({ onClose, onSaved }) {
             </Grid>
           )}
 
-          {/* Where the new gold comes from; not needed when his own gold covers the job. */}
+          {/* Where the new metal comes from; not needed when his own metal covers the job. */}
           {!rework && !enoughHeld && (
             <Grid size={{ xs: 12 }}>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                {holds > 0 && useHeld ? 'New gold comes from' : 'Gold comes from'}
+                {holds > 0 && useHeld ? 'New metal comes from' : 'Metal comes from'}
               </Typography>
               <ToggleButtonGroup size="small" exclusive value={source} onChange={(e, v) => { if (v) { setSource(v); setSourceItem(null); } }}>
-                <ToggleButton value="loose">Loose gold</ToggleButton>
+                <ToggleButton value="loose">Loose metal</ToggleButton>
                 <ToggleButton value="stock">A biscuit / piece from stock</ToggleButton>
               </ToggleButtonGroup>
             </Grid>
@@ -375,7 +376,7 @@ export default function IssueJobDialog({ onClose, onSaved }) {
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={save} disabled={busy}>{rework ? 'Give piece' : 'Give gold'}</Button>
+        <Button variant="contained" onClick={save} disabled={busy}>{rework ? 'Give piece' : 'Give metal'}</Button>
       </DialogActions>
       {picking && (
         <ItemPickerDialog

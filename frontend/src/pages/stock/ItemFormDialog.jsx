@@ -1,3 +1,4 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Checkbox, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, InputAdornment,
@@ -129,9 +130,9 @@ export default function ItemFormDialog({ item, categories, karats, onClose, onSa
                 })}
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                {field('karat_id', 'Karat', {
+                {field('karat_id', 'Karat / Silver grade', {
                   select: true, required: true,
-                  children: karats.filter((k) => k.is_active || k.id === form.karat_id).map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>),
+                  children: karatMenuItems(karats, { keepId: form.karat_id }),
                 })}
               </Grid>
               <Grid size={{ xs: 12 }}>{field('description', 'Description / notes', { multiline: true, minRows: 2 })}</Grid>
@@ -176,7 +177,7 @@ export default function ItemFormDialog({ item, categories, karats, onClose, onSa
                       ['+ Wastage', formatWeight(form.wastage_g || 0)],
                       ['= Billed weight', formatWeight(preview.billed_weight_g)],
                       ['× Rate per gram', formatMoney(gramPrice)],
-                      ['Gold value', formatMoney(preview.gold_value)],
+                      ['Metal value', formatMoney(preview.gold_value)],
                       ['+ Making charge', formatMoney(preview.making_charge)],
                     ].map(([label, value]) => (
                       <Box key={label} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.4, fontSize: 14 }}>
@@ -192,7 +193,7 @@ export default function ItemFormDialog({ item, categories, karats, onClose, onSa
                 ) : (
                   <Typography variant="body2" sx={{ color: stone[600] }}>
                     {form.karat_id && gramPrice === null && prices.length
-                      ? 'No gold price entered for this karat yet.'
+                      ? 'No price entered for this karat / grade yet.'
                       : 'Choose a karat and enter the weight to see the price at today’s rate.'}
                   </Typography>
                 )}
@@ -202,8 +203,8 @@ export default function ItemFormDialog({ item, categories, karats, onClose, onSa
                 <Typography sx={{ fontWeight: 600 }}>Selling price range</Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
                   {final === null
-                    ? 'Enter how many % above the final price. The prices appear once the weight and gold price are known.'
-                    : 'Sold at the max price; discounts can go down to the min price. 0% = the final price. As percentages, the prices follow the gold price automatically.'}
+                    ? 'Enter how many % above the final price. The prices appear once the weight and price are known.'
+                    : 'Sold at the max price; discounts can go down to the min price. 0% = the final price. As percentages, the prices follow the price automatically.'}
                 </Typography>
                 <PriceRangeFields
                   final={final}

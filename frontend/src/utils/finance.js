@@ -7,7 +7,7 @@ export const MONEY_KINDS = {
   supplier_refund: { label: 'Money back from supplier', color: 'success' },
   craftsman_payment: { label: 'Craftsman payment', color: 'warning' },
   expense: { label: 'Expense', color: 'error' },
-  old_gold: { label: 'Old gold bought', color: 'warning' },
+  old_gold: { label: 'Old Gold / Silver bought', color: 'warning' },
   opening: { label: 'Opening balance', color: 'default' },
   capital_in: { label: 'Capital in', color: 'info' },
   drawing: { label: 'Drawing', color: 'info' },

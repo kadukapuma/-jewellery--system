@@ -60,8 +60,12 @@ export function ReportTable({ title, columns, rows, footer, onCsv, empty = 'Noth
           </TableHead>
           <TableBody>
             {rows.map((r, i) => (
-              <TableRow key={r.id ?? r.key ?? i} hover sx={offPage(i) ? { '@media screen': { display: 'none' } } : undefined}>
-                {columns.map((c) => <TableCell key={c.label} align={c.align} sx={{ whiteSpace: c.nowrap ? 'nowrap' : undefined }}>{c.render(r)}</TableCell>)}
+              <TableRow key={r.id ?? r.key ?? i} hover sx={{ ...(r.metalSubtotal && { bgcolor: 'action.hover', '& td': { fontWeight: 700 } }), ...(offPage(i) && { '@media screen': { display: 'none' } }) }}>
+                {columns.map((c, index) => (
+                  <TableCell key={c.label} align={c.align} sx={{ whiteSpace: c.nowrap ? 'nowrap' : undefined }}>
+                    {r.metalSubtotal && index === 0 ? r.label : r.metalSubtotal && c.align !== 'right' ? null : c.render(r)}
+                  </TableCell>
+                ))}
               </TableRow>
             ))}
             {!rows.length && (

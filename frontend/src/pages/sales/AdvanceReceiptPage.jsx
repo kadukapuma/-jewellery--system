@@ -67,7 +67,7 @@ export default function AdvanceReceiptPage() {
   const paidBefore = upTo.filter((p) => p.id !== receipt.id).reduce((s, p) => s + p.amount, 0);
   const paidToDate = upTo.reduce((s, p) => s + p.amount, 0);
   const number = active.findIndex((p) => p.id === receipt.id) + 1;
-  // Balance depends on the gold rate, so it is shown only on a receipt for today's payment of an open order.
+  // Balance depends on the rate, so it is shown only on a receipt for today's payment of an open order.
   const showBalance = order.status === 'active' && receipt.status === 'active' && ymd(receipt.payment_date) === todayYmd() && order.value_now !== null;
   const cancelled = receipt.status === 'cancelled';
   const pieces = order.lines.reduce((s, l) => s + l.qty, 0);
@@ -116,7 +116,7 @@ export default function AdvanceReceiptPage() {
             <Line label="Total paid to date" value={formatMoney(paidToDate)} strong />
             {showBalance && (
               <>
-                <Line label={`Price at today's gold rate (${formatDate(todayYmd())})`} value={formatMoney(order.value_now)} />
+                <Line label={`Price at today's rate (${formatDate(todayYmd())})`} value={formatMoney(order.value_now)} />
                 <Line label="Left to pay at today's rate" value={formatMoney(Math.max(0, order.value_now - paidToDate))} strong />
               </>
             )}
@@ -126,7 +126,7 @@ export default function AdvanceReceiptPage() {
         {cancelled && <Alert severity="warning" sx={{ mt: 1 }}>This receipt was cancelled and is not counted as paid.</Alert>}
 
         <Typography variant="caption" sx={{ display: 'block', mt: 3, color: '#555' }}>
-          The items stay kept for you until you pay in full. The final price follows the gold rate on the day you pay in full and collect.
+          The items stay kept for you until you pay in full. The final price follows the rate on the day you pay in full and collect.
           Please keep this receipt and bring your order slip with each payment.
         </Typography>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 5, gap: 4 }}>

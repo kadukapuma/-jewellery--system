@@ -1,3 +1,4 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import {
   Box, Button, Checkbox, Chip, DialogActions, DialogContent, DialogTitle, InputAdornment, LinearProgress, MenuItem,
@@ -91,9 +92,9 @@ export default function ItemPickerDialog({
           <MenuItem value="">All</MenuItem>
           {categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
         </TextField>
-        <TextField select label="Karat" value={filters.karat_id} onChange={setFilter('karat_id')} sx={{ width: 120 }}>
+        <TextField select label="Karat / Silver grade" value={filters.karat_id} onChange={setFilter('karat_id')} sx={{ width: 190 }}>
           <MenuItem value="">All</MenuItem>
-          {karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>)}
+          {karatMenuItems(karats)}
         </TextField>
       </Box>
       <DialogContent dividers sx={{ p: 0 }}>

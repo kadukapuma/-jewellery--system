@@ -49,24 +49,24 @@ export default function BalancesReport({ data }) {
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         {data.customers && <Grid size={{ xs: 12, sm: 4 }}><StatCard tone="gold" label="Customers owe you" value={formatAmount(Math.round(owedToShop))} to="/customers" /></Grid>}
         {data.suppliers && <Grid size={{ xs: 12, sm: 4 }}><StatCard tone="light" label="You owe suppliers" value={formatAmount(Math.round(owedBySop))} to="/suppliers" /></Grid>}
-        {data.craftsmen && <Grid size={{ xs: 12, sm: 4 }}><StatCard tone="gray" label="Gold with craftsmen" value={formatAmount(Math.round(goldOut * 1000) / 1000)} unit="g" to="/craftsmen" /></Grid>}
+        {data.craftsmen && <Grid size={{ xs: 12, sm: 4 }}><StatCard tone="gray" label="Metal with craftsmen" value={formatAmount(Math.round(goldOut * 1000) / 1000)} unit="g" to="/craftsmen" /></Grid>}
       </Grid>
       {data.customers && <AgeingTable title="Customers – what they owe, by how late" rows={data.customers} file="customer_balances" />}
       {data.suppliers && <AgeingTable title="Suppliers – what you owe, by how late" rows={data.suppliers} file="supplier_balances" />}
       {data.craftsmen && (
         <ReportTable
-          title="Craftsmen – gold held and fees owed"
+          title="Craftsmen – metal held and fees owed"
           rows={data.craftsmen}
-          empty="No craftsman holds gold or is owed fees"
+          empty="No craftsman holds metal or is owed fees"
           columns={[
             { label: 'Craftsman', render: (r) => r.name },
             { label: 'Jobs open', align: 'right', render: (r) => r.open_jobs },
-            { label: 'Gold held', align: 'right', nowrap: true, render: (r) => formatWeight(r.gold_held_g) },
+            { label: 'Metal held', align: 'right', nowrap: true, render: (r) => formatWeight(r.gold_held_g) },
             { label: 'Fees owed', align: 'right', nowrap: true, render: (r) => (r.cash_due < 0 ? `${formatMoney(-r.cash_due)} adv.` : formatMoney(r.cash_due)) },
           ]}
           onCsv={() => downloadCsv(`craftsman_balances_${todayYmd()}.csv`, [
             { label: 'Craftsman', value: (r) => r.name }, { label: 'Jobs open', value: (r) => r.open_jobs },
-            { label: 'Gold held (g)', value: (r) => r.gold_held_g }, { label: 'Fees owed', value: (r) => r.cash_due },
+            { label: 'Metal held (g)', value: (r) => r.gold_held_g }, { label: 'Fees owed', value: (r) => r.cash_due },
           ], data.craftsmen)}
         />
       )}

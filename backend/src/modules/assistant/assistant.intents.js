@@ -61,22 +61,23 @@ export const INTENTS = {
   },
 
   gold_price: {
-    label: 'Gold prices',
-    examples: ['Gold price', '22k gold rate'],
+    label: 'Gold & Silver Prices',
+    examples: ['Gold price', '22k gold rate', 'Silver price'],
     permissions: ['gold_prices.view'],
     async run({ db, args }) {
-      let prices = (await getCurrentPrices(db)).filter((p) => p.pound_price !== null);
-      if (!prices.length) return { reply: 'No gold prices have been entered yet.' };
+      let prices = (await getCurrentPrices(db)).filter((p) => p.metal === (args.metal || 'gold') && p.pound_price !== null);
+      if (!prices.length) return { reply: `No ${args.metal || 'gold'} prices have been entered yet.` };
       if (args.karat) {
         const match = prices.filter((p) => String(p.karat).replace(/\D/g, '') === args.karat);
-        if (!match.length) return { reply: `I couldn't find a price for ${args.karat}K. Here are all prices.`, cards: priceCards(prices) };
+        if (!match.length) return { reply: `I couldn't find a price for ${args.karat}${args.metal === 'silver' ? '' : 'K'}. Here are all prices.`, cards: priceCards(prices) };
         prices = match;
       }
       const stale = prices.some((p) => !p.is_today);
       return {
         reply: prices.length === 1
-          ? `${prices[0].karat}: ${money(prices[0].pound_price)} per pound, ${money(prices[0].gram_price)} per gram.`
-          : 'Current gold prices (per pound / per gram):',
+          ? args.metal === 'silver' ? `${prices[0].karat}: ${money(prices[0].gram_price)} per g.`
+          : `${prices[0].karat}: ${money(prices[0].pound_price)} per pound, ${money(prices[0].gram_price)} per gram.`
+          : args.metal === 'silver' ? 'Current silver prices (per g):' : 'Current gold prices (per pound / per gram):',
         cards: priceCards(prices),
         ...(stale ? { note: "⚠️ Some prices were not updated today." } : {}),
       };
@@ -104,7 +105,7 @@ export const INTENTS = {
       if (hasPermission(req, 'items.view_cost')) cards.push(['Cost', money(s.cost)]);
       cards.push(['With craftsman', count(w.n)]);
       return {
-        reply: `You have ${count(s.pieces)} piece(s) in stock, ${grams(s.weight)} of gold, worth about ${money(s.value_now)} at today's price.`,
+        reply: `You have ${count(s.pieces)} piece(s) in stock, ${grams(s.weight)} of metal, worth about ${money(s.value_now)} at today's price.`,
         cards,
         suggestions: ['Item <code>'],
       };
@@ -239,7 +240,7 @@ export const INTENTS = {
       );
       const [[d]] = await db.query("SELECT COUNT(*) AS n FROM craft_jobs WHERE status = 'completed' AND completed_date = CURDATE()");
       return {
-        reply: `${count(w.active)} job(s) are with craftsmen, holding ${grams(w.weight)} of gold. ${count(d.n)} finished today.`,
+        reply: `${count(w.active)} job(s) are with craftsmen, holding ${grams(w.weight)} of metal. ${count(d.n)} finished today.`,
         cards: [['Active jobs', count(w.active)], ['Gold issued', grams(w.weight)], ['Completed today', count(d.n)]],
       };
     },
@@ -297,14 +298,14 @@ export const INTENTS = {
 };
 
 function priceCards(prices) {
-  return prices.map((p) => [p.karat, `${money(p.pound_price)} / ${money(p.gram_price)}`]);
+  return prices.map((p) => [p.karat, p.metal === 'silver' ? `${money(p.gram_price)} per g` : `${money(p.pound_price)} / ${money(p.gram_price)}`]);
 }
 
 function itemCards(i) {
   const cards = [
     ['Code', i.item_code], ['Name', i.name], ['Category', i.category_name], ['Karat', i.karat_name],
     ['Weight', grams(i.net_weight_g)], ['Status', statusText(i.status)], ['Qty', count(i.stock_qty)],
-    ['Price today', i.price_now === null ? 'No gold price' : money(i.price_now)],
+    ['Price today', i.price_now === null ? 'No price' : money(i.price_now)],
   ];
   if (i.price_min_now !== null && i.price_max_now !== null && i.price_max_now !== i.price_min_now) {
     cards.push(['Price range', `${money(i.price_min_now)} – ${money(i.price_max_now)}`]);

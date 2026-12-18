@@ -1,5 +1,5 @@
 // Where an item came from (items.source).
-export const ITEM_SOURCES = { purchase: 'Purchase', craft: 'Made by craftsman', opening: 'Opening stock', old_gold: 'Old gold' };
+export const ITEM_SOURCES = { purchase: 'Purchase', craft: 'Made by craftsman', opening: 'Opening stock', old_gold: 'Old Gold / Silver' };
 
 // Labels for stock_movements rows, shared by the item Stock window and the Stock history page.
 export const MOVEMENT_TYPES = {
@@ -8,7 +8,7 @@ export const MOVEMENT_TYPES = {
   craft_issue: 'To craftsman',
   craft_return: 'From craftsman',
   adjustment: 'Adjustment',
-  old_gold_in: 'Old gold taken in',
+  old_gold_in: 'Old Gold / Silver taken in',
   sale_return: 'Sales return',
   purchase_return: 'Returned to supplier',
 };
@@ -22,7 +22,7 @@ export const STOCK_REASONS = {
   lost: 'Lost / missing',
   other: 'Other',
   reversal: 'Reversed (undo)',
-  old_gold_cancel: 'Old gold given back',
+  old_gold_cancel: 'Old Gold / Silver given back',
 };
 
 // Which reasons make sense for adding vs taking out stock.
@@ -68,7 +68,7 @@ export function sellBlock(item) {
     return `Every piece is kept for customers on advance order ${item.reserved_order_no || ''}`.trim();
   }
   if (item.current_gram_price === null || item.current_gram_price === undefined) {
-    return `No gold price for ${item.karat_name} today. Update gold prices first.`;
+    return `No price entered for ${item.karat_name}. Update prices first.`;
   }
   return null;
 }

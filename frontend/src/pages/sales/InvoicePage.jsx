@@ -83,7 +83,7 @@ export default function InvoicePage() {
 
   const status = PAYMENT_STATUS[sale.payment_status];
   const cancelled = sale.status === 'cancelled';
-  // Old gold taken in exchange is shown on its own line, not as money paid.
+  // Old Gold / Silver taken in exchange is shown on its own line, not as money paid.
   const oldGoldPaid = Math.round(sale.payments.filter((p) => p.method === 'old_gold').reduce((s, p) => s + Number(p.amount), 0) * 100) / 100;
   const oldGoldWeight = (sale.old_gold || []).filter((g) => g.status === 'active').reduce((s, g) => s + g.total_net_weight_g, 0);
   const totals = sale.lines.reduce((t, l) => ({ net: t.net + Number(l.net_weight_g), wastage: t.wastage + Number(l.wastage_g), billed: t.billed + Number(l.billed_weight_g) }), { net: 0, wastage: 0, billed: 0 });
@@ -167,7 +167,7 @@ export default function InvoicePage() {
             </Box>
           )}
           <Box sx={{ textAlign: 'right' }}>
-            <Typography variant="caption" color="text.secondary">Gold rate (per gram)</Typography>
+            <Typography variant="caption" color="text.secondary">Metal rate (per gram)</Typography>
             {rates.map(([k, r]) => <Typography key={k} variant="body2">{k}: {formatMoney(r)}</Typography>)}
           </Box>
         </Box>
@@ -179,7 +179,7 @@ export default function InvoicePage() {
               <TableCell align="right">Net wt</TableCell>
               <TableCell align="right">Wastage</TableCell>
               <TableCell align="right">Billed wt</TableCell>
-              <TableCell align="right">Gold value</TableCell>
+              <TableCell align="right">Metal value</TableCell>
               <TableCell align="right">Making</TableCell>
               <TableCell align="right">Amount</TableCell>
             </TableRow>
@@ -231,7 +231,7 @@ export default function InvoicePage() {
             </Box>
             {oldGoldPaid > 0 && (
               <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
-                <Typography variant="body2">Old gold exchanged{oldGoldWeight > 0 ? ` (${formatWeight(oldGoldWeight)})` : ''}</Typography>
+                <Typography variant="body2">Old Gold / Silver exchanged{oldGoldWeight > 0 ? ` (${formatWeight(oldGoldWeight)})` : ''}</Typography>
                 <Typography variant="body2">− {formatMoney(oldGoldPaid)}</Typography>
               </Box>
             )}

@@ -16,6 +16,7 @@ export async function migrateDatabase(name) {
     return false;
   }
   try {
+    if (name === process.env.REPORT_DB_NAME?.trim()) await conn.query('SET @reporting_setup = 1');
     await ensureMigrationsTable(conn);
     const files = migrationFiles();
     const applied = await appliedMigrations(conn);

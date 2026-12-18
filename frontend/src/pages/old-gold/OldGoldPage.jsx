@@ -82,9 +82,9 @@ export default function OldGoldPage() {
   return (
     <>
       <PageHeader
-        title="Old gold"
-        subtitle="Customers' old gold bought for cash, kept as credit, or exchanged on a new bill"
-        actions={can('old_gold.create') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog({ type: 'new' })}>Take in old gold</Button>}
+        title="Old Gold / Silver"
+        subtitle="Customers' old gold / silver bought for cash, kept as credit, or exchanged on a new bill"
+        actions={can('old_gold.create') && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialog({ type: 'new' })}>Take in old gold / silver</Button>}
       />
       <Card>
         <Box sx={{ display: 'flex', gap: 1.5, p: 2, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -109,7 +109,7 @@ export default function OldGoldPage() {
                 <TableCell>Customer</TableCell>
                 <TableCell>Given as</TableCell>
                 <TableCell align="right">Pieces</TableCell>
-                <TableCell align="right">Net gold</TableCell>
+                <TableCell align="right">Net weight</TableCell>
                 <TableCell align="right">Value</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell align="right">Actions</TableCell>
@@ -136,13 +136,13 @@ export default function OldGoldPage() {
                     <Tooltip title="Print receipt"><IconButton size="small" onClick={() => navigate(`/old-gold/${r.id}`)}><PrintIcon fontSize="small" /></IconButton></Tooltip>
                     {onReportingDb && <ReportingActions record={r} label={r.receipt_no} type="old_gold" onDone={load} />}
                     {r.status === 'active' && !onReportingDb && can('old_gold.cancel') && (
-                      <Tooltip title="Cancel (give the gold back)"><IconButton size="small" onClick={() => setDialog({ type: 'cancel', receipt: r })}><CancelIcon fontSize="small" /></IconButton></Tooltip>
+                      <Tooltip title="Cancel (return the jewellery)"><IconButton size="small" onClick={() => setDialog({ type: 'cancel', receipt: r })}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                   </TableCell>
                 </TableRow>
               ))}
               {!loading && !data.receipts.length && (
-                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No old gold here</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No old gold / silver here</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

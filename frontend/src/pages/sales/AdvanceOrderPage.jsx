@@ -96,7 +96,7 @@ export default function AdvanceOrderPage() {
           Items kept. Print the slip and give it to the customer{payments.length > 0 ? ', with the receipt for the advance' : ''}.
         </Alert>
       )}
-      {active && order.missing_price && <Alert severity="warning" className="no-print" sx={{ mb: 2 }}>Today's gold price is missing for one of the karats. Update gold prices to see the price and hand over.</Alert>}
+      {active && order.missing_price && <Alert severity="warning" className="no-print" sx={{ mb: 2 }}>Today's price is missing for one of the karats. Update prices to see the price and hand over.</Alert>}
       {order.status === 'released' && (
         <Alert severity="success" className="no-print" sx={{ mb: 2 }}>
           Handed over on {formatDate(order.released_date)} with bill <RouterLink to={`/sales/${order.sale_id}`}>{order.invoice_no}</RouterLink>.
@@ -140,7 +140,7 @@ export default function AdvanceOrderPage() {
         ))}
 
         <Box sx={{ mt: 1.5 }}>
-          {active && order.value_now !== null && <Line label="Price at today's gold rate" value={formatMoney(order.value_now)} strong />}
+          {active && order.value_now !== null && <Line label="Price at today's rate" value={formatMoney(order.value_now)} strong />}
           {order.status === 'released' && <Line label={`Bill ${order.invoice_no}`} value={formatMoney(order.sale_total)} strong />}
           {payments.map((p) => (
             <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -172,7 +172,7 @@ export default function AdvanceOrderPage() {
 
         {active && (
           <Typography variant="caption" sx={{ display: 'block', mt: 3, color: '#555' }}>
-            These items are kept for you. The price follows the day's gold rate and is fixed on the day you pay in full and collect.
+            These items are kept for you. The price follows the day's rate and is fixed on the day you pay in full and collect.
             Please bring this slip with each payment.
           </Typography>
         )}
