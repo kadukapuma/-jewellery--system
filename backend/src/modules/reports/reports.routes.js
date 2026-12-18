@@ -1,3 +1,4 @@
+import { registers } from './registers.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../../config/db.js';
@@ -13,55 +14,61 @@ const rangeSchema = z
   .object({ from: dateSchema, to: dateSchema })
   .refine((r) => r.from <= r.to, { message: '"From" must be before "To"', path: ['to'] });
 
+router.use(registers(rangeSchema));
+
 // Sales whose date falls inside [from, to] (whole days).
 const IN_RANGE = 's.sale_date >= ? AND s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)';
 
 router.get('/sales', requirePermission('reports.sales'), async (req, res) => {
   const { from, to } = rangeSchema.parse(req.query);
   const range = [from, to];
+  const type = z.enum(['Walk-in', 'Registered']).optional().parse(req.query.customer_type);
+  const customerScope = alias => type
+    ? ` AND ${alias}.customer_id IS ${type === 'Registered' ? 'NOT ' : ''}NULL`
+    : '';
 
   const [[totals]] = await pool.query(
     `SELECT COUNT(*) AS bills, COALESCE(SUM(s.subtotal), 0) AS subtotal, COALESCE(SUM(s.discount), 0) AS discount,
             COALESCE(SUM(s.total), 0) AS total, COALESCE(SUM(s.balance), 0) AS on_credit,
-            (SELECT COUNT(*) FROM sales c WHERE c.status = 'cancelled' AND c.sale_date >= ? AND c.sale_date < DATE_ADD(?, INTERVAL 1 DAY)) AS cancelled
-     FROM sales s WHERE s.status = 'completed' AND ${IN_RANGE}`,
+            (SELECT COUNT(*) FROM sales c WHERE c.status = 'cancelled' AND c.sale_date >= ? AND c.sale_date < DATE_ADD(?, INTERVAL 1 DAY)${customerScope('c')}) AS cancelled
+     FROM sales s WHERE s.status = 'completed' AND ${IN_RANGE}${customerScope('s')}`,
     [...range, ...range],
   );
   const [[weights]] = await pool.query(
     `SELECT COALESCE(SUM(sl.qty), 0) AS pieces, COALESCE(SUM(sl.net_weight_g), 0) AS net_g,
             COALESCE(SUM(sl.wastage_g), 0) AS wastage_g, COALESCE(SUM(sl.billed_weight_g), 0) AS billed_g,
             COALESCE(SUM(sl.gold_value), 0) AS gold_value, COALESCE(SUM(sl.making_charge), 0) AS making
-     FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id WHERE s.status = 'completed' AND ${IN_RANGE}`,
+     FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id WHERE s.status = 'completed' AND ${IN_RANGE}${customerScope('s')}`,
     range,
   );
   const [byDay] = await pool.query(
     `SELECT DATE(s.sale_date) AS day, COUNT(*) AS bills, SUM(s.total) AS total
-     FROM sales s WHERE s.status = 'completed' AND ${IN_RANGE} GROUP BY DATE(s.sale_date) ORDER BY day`,
+     FROM sales s WHERE s.status = 'completed' AND ${IN_RANGE}${customerScope('s')} GROUP BY DATE(s.sale_date) ORDER BY day`,
     range,
   );
   const [byKarat] = await pool.query(
     `SELECT k.name AS label, k.metal, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
      FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN karats k ON k.id = sl.karat_id
-     WHERE s.status = 'completed' AND ${IN_RANGE} GROUP BY k.id, k.metal ORDER BY k.metal, amount DESC`,
+     WHERE s.status = 'completed' AND ${IN_RANGE}${customerScope('s')} GROUP BY k.id, k.metal ORDER BY k.metal, amount DESC`,
     range,
   );
   const [byCategory] = await pool.query(
     `SELECT c.name AS label, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
      FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN items i ON i.id = sl.item_id JOIN categories c ON c.id = i.category_id
-     WHERE s.status = 'completed' AND ${IN_RANGE} GROUP BY c.id ORDER BY amount DESC`,
+     WHERE s.status = 'completed' AND ${IN_RANGE}${customerScope('s')} GROUP BY c.id ORDER BY amount DESC`,
     range,
   );
   const [byCashier] = await pool.query(
     `SELECT u.name AS label, COUNT(*) AS bills, SUM(s.total) AS amount
      FROM sales s JOIN users u ON u.id = s.created_by
-     WHERE s.status = 'completed' AND ${IN_RANGE} GROUP BY u.id ORDER BY amount DESC`,
+     WHERE s.status = 'completed' AND ${IN_RANGE}${customerScope('s')} GROUP BY u.id ORDER BY amount DESC`,
     range,
   );
   // Money actually received in the period (counter + later receipts), by method.
   const [byMethod] = await pool.query(
     `SELECT p.method AS label, COUNT(*) AS receipts, SUM(p.amount) AS amount
      FROM customer_payments p
-     WHERE p.status = 'active' AND p.payment_date >= ? AND p.payment_date < DATE_ADD(?, INTERVAL 1 DAY)
+     WHERE p.status = 'active' AND p.payment_date >= ? AND p.payment_date < DATE_ADD(?, INTERVAL 1 DAY)${customerScope('p')}
      GROUP BY p.method ORDER BY amount DESC`,
     range,
   );
@@ -69,7 +76,7 @@ router.get('/sales', requirePermission('reports.sales'), async (req, res) => {
   // Items brought back in the period (whatever day they were sold): they come off the period's sales.
   const [[returns]] = await pool.query(
     `SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS amount, COALESCE(SUM(r.refund_amount), 0) AS refunded
-     FROM sales_returns r WHERE r.status = 'active' AND r.return_date >= ? AND r.return_date < DATE_ADD(?, INTERVAL 1 DAY)`,
+     FROM sales_returns r WHERE r.status = 'active' AND r.return_date >= ? AND r.return_date < DATE_ADD(?, INTERVAL 1 DAY)${customerScope('r')}`,
     range,
   );
 
@@ -135,7 +142,8 @@ router.get('/profit', requirePermission('reports.profit'), async (req, res) => {
     [from, to],
   );
   lines.push(...kept);
-  const rows = lines.map((l) => {
+  const category = z.string().optional().parse(req.query.category);
+  const rows = lines.filter(l => !category || l.category === category).map((l) => {
     const revenue = round2(l.revenue);
     const cost = round2(l.cost);
     return {
@@ -184,7 +192,7 @@ router.get('/stock', requirePermission('reports.stock'), async (req, res) => {
             DATEDIFF(CURDATE(), DATE(i.created_at)) AS days_in_stock, i.tag_print_count
      FROM items i JOIN categories c ON c.id = i.category_id JOIN karats k ON k.id = i.karat_id
      WHERE i.status = 'in_stock' AND i.stock_qty > 0 AND (i.created_at < CURDATE() - INTERVAL 90 DAY OR i.tag_print_count = 0)
-     ORDER BY i.created_at LIMIT 500`,
+     ORDER BY i.created_at`,
   );
   const [[withCraftsmen]] = await pool.query("SELECT COALESCE(SUM(gold_held_g), 0) AS g FROM v_craftsman_balances");
   const groups = byGroup.map((g) => ({
@@ -204,21 +212,23 @@ router.get('/stock', requirePermission('reports.stock'), async (req, res) => {
 
 router.get('/wastage', requirePermission('reports.wastage'), async (req, res) => {
   const { from, to } = rangeSchema.parse(req.query);
+  const craftsman = z.coerce.number().int().positive().optional().parse(req.query.craftsman_id);
+  const params = craftsman ? [from, to, craftsman] : [from, to];
   const [byCraftsman] = await pool.query(
     `SELECT c.id, c.name, COUNT(*) AS jobs, SUM(j.issued_weight_g) AS issued_g, SUM(j.returned_weight_g) AS returned_g,
             SUM(j.wastage_g) AS wastage_g, SUM(j.craftsman_fee) AS fees, AVG(DATEDIFF(j.completed_date, j.issue_date)) AS avg_days
      FROM craft_jobs j JOIN craftsmen c ON c.id = j.craftsman_id
-     WHERE j.status = 'completed' AND j.completed_date BETWEEN ? AND ?
+     WHERE j.status = 'completed' AND j.completed_date BETWEEN ? AND ? ${craftsman ? 'AND j.craftsman_id = ?' : ''}
      GROUP BY c.id ORDER BY wastage_g DESC`,
-    [from, to],
+    params,
   );
   const [jobs] = await pool.query(
     `SELECT j.id, j.job_no, j.completed_date, c.name AS craftsman, cat.name AS category, k.name AS karat, k.metal, j.description,
             j.issued_weight_g, j.returned_weight_g, j.wastage_g, j.craftsman_fee
      FROM craft_jobs j JOIN craftsmen c ON c.id = j.craftsman_id JOIN categories cat ON cat.id = j.category_id JOIN karats k ON k.id = j.karat_id
-     WHERE j.status = 'completed' AND j.completed_date BETWEEN ? AND ?
+     WHERE j.status = 'completed' AND j.completed_date BETWEEN ? AND ? ${craftsman ? 'AND j.craftsman_id = ?' : ''}
      ORDER BY j.completed_date, j.id`,
-    [from, to],
+    params,
   );
   const pct = (w, i) => (Number(i) > 0 ? round2((Number(w) / Number(i)) * 100) : null);
   const rows = byCraftsman.map((r) => ({
@@ -300,7 +310,7 @@ router.get('/sales-returns', requirePermission('reports.sales_returns'), async (
     params,
   );
   const [byCustomer] = await pool.query(
-    `SELECT COALESCE(c.name, 'Walk-in') AS label, COUNT(*) AS returns, SUM(r.total) AS amount,
+    `SELECT r.customer_id AS id, COALESCE(c.name, 'Walk-in') AS label, COUNT(*) AS returns, SUM(r.total) AS amount,
             SUM(r.refund_amount) AS refunded, SUM(r.credited_amount) AS credited
      FROM sales_returns r LEFT JOIN customers c ON c.id = r.customer_id
      WHERE ${W} GROUP BY r.customer_id, c.name ORDER BY amount DESC`,
@@ -376,7 +386,7 @@ router.get('/purchase-returns', requirePermission('reports.purchase_returns'), a
     params,
   );
   const [bySupplier] = await pool.query(
-    `SELECT s.name AS label, COUNT(*) AS returns, SUM(r.total_weight_g) AS weight_g, SUM(r.total_amount) AS amount,
+    `SELECT s.id, s.name AS label, COUNT(*) AS returns, SUM(r.total_weight_g) AS weight_g, SUM(r.total_amount) AS amount,
             SUM(r.received_amount) AS received, SUM(r.credited_amount) AS credited
      FROM purchase_returns r JOIN suppliers s ON s.id = r.supplier_id
      WHERE ${W} GROUP BY s.id ORDER BY amount DESC`,

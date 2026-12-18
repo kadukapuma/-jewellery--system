@@ -1,5 +1,5 @@
-import { Grid, Typography } from '@mui/material';
-import StatCard from '../../components/StatCard';
+import { Typography } from '@mui/material';
+import ReportMetric from './ReportMetric';
 import { formatAmount, formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { downloadCsv } from '../../utils/csv';
@@ -46,11 +46,11 @@ export default function BalancesReport({ data }) {
   const goldOut = (data.craftsmen || []).reduce((s, r) => s + r.gold_held_g, 0);
   return (
     <>
-      <Grid container spacing={2.5} sx={{ mb: 3 }}>
-        {data.customers && <Grid size={{ xs: 12, sm: 4 }}><StatCard tone="gold" label="Customers owe you" value={formatAmount(Math.round(owedToShop))} to="/customers" /></Grid>}
-        {data.suppliers && <Grid size={{ xs: 12, sm: 4 }}><StatCard tone="light" label="You owe suppliers" value={formatAmount(Math.round(owedBySop))} to="/suppliers" /></Grid>}
-        {data.craftsmen && <Grid size={{ xs: 12, sm: 4 }}><StatCard tone="gray" label="Metal with craftsmen" value={formatAmount(Math.round(goldOut * 1000) / 1000)} unit="g" to="/craftsmen" /></Grid>}
-      </Grid>
+      <div className="report-metrics">
+        {data.customers && <ReportMetric tone="gold" label="Customers owe you" value={formatAmount(Math.round(owedToShop))} to="/customers" />}
+        {data.suppliers && <ReportMetric tone="light" label="You owe suppliers" value={formatAmount(Math.round(owedBySop))} to="/suppliers" />}
+        {data.craftsmen && <ReportMetric tone="gray" label="Metal with craftsmen" value={formatAmount(Math.round(goldOut * 1000) / 1000)} unit="g" to="/craftsmen" />}
+      </div>
       {data.customers && <AgeingTable title="Customers – what they owe, by how late" rows={data.customers} file="customer_balances" />}
       {data.suppliers && <AgeingTable title="Suppliers – what you owe, by how late" rows={data.suppliers} file="supplier_balances" />}
       {data.craftsmen && (
