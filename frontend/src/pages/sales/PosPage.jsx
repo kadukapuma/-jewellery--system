@@ -277,7 +277,7 @@ export default function PosPage() {
             placeholder="Scan barcode or type item code, then Enter"
             value={scan}
             onChange={(e) => { setScan(e.target.value); setScanError(''); }}
-            onKeyDown={(e) => e.key === 'Enter' && addItem()}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } }}
             error={!!scanError}
             slotProps={{
               input: {

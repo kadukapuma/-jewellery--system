@@ -96,7 +96,7 @@ export default function OldGoldPage() {
             {data.total} receipts · {formatWeight(data.sums.weight_g)} · {formatMoney(data.sums.value)}
           </Typography>
           <TextField placeholder="Receipt, bill, customer or phone" value={searchText} onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (setSearch(searchText.trim()), setPage(0))} onBlur={() => { setSearch(searchText.trim()); setPage(0); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setSearch(searchText.trim()); setPage(0); } }} onBlur={() => { setSearch(searchText.trim()); setPage(0); }}
             sx={{ width: { xs: '100%', sm: 280 } }} slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
         </Box>
         {loading && <LinearProgress />}

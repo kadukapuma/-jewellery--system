@@ -114,7 +114,7 @@ export default function CraftJobsPage() {
             {craftsmen.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
           </TextField>
           <TextField placeholder="Job no. or description" value={searchText} onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && setFilter('search', searchText.trim())} onBlur={() => setFilter('search', searchText.trim())}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setFilter('search', searchText.trim()); } }} onBlur={() => setFilter('search', searchText.trim())}
             sx={{ width: 220 }} slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
         </Box>
         {loading && <LinearProgress />}

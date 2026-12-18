@@ -109,7 +109,7 @@ function RenumberDialog({ type, id, number, onClose, onDone }) {
           slotProps={{ htmlInput: { maxLength: 30 } }}
           helperText={`Was ${number}. It must not be used by another record.`}
           onChange={(e) => { setValue(e.target.value); setError(''); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') save(); }} />
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>

@@ -97,7 +97,7 @@ export default function StockMovementsPage() {
             placeholder="Scan barcode or search code / name"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && runSearch()}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }}
             onBlur={runSearch}
             sx={{ flex: '1 1 240px', maxWidth: 340 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}

@@ -91,7 +91,7 @@ export default function RepairsPage() {
           </Tabs>
           <Box sx={{ flexGrow: 1 }} />
           <TextField placeholder="Repair no., item, customer or phone" value={searchText} onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && setFilter('search', searchText.trim())} onBlur={() => setFilter('search', searchText.trim())}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setFilter('search', searchText.trim()); } }} onBlur={() => setFilter('search', searchText.trim())}
             sx={{ width: 280 }} slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
         </Box>
         {loading && <LinearProgress />}

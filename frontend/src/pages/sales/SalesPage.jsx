@@ -60,7 +60,7 @@ export default function SalesPage() {
       <Card>
         <Box sx={{ display: 'flex', gap: 1.5, p: 2, flexWrap: 'wrap' }}>
           <TextField placeholder="Bill no., customer or phone" value={searchText} onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { setPage(0); setFilters((f) => ({ ...f, search: searchText.trim() })); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setPage(0); setFilters((f) => ({ ...f, search: searchText.trim() })); } }}
             onBlur={() => setFilters((f) => ({ ...f, search: searchText.trim() }))}
             sx={{ flex: '1 1 220px', maxWidth: 300 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />

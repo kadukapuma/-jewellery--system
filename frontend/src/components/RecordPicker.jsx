@@ -68,11 +68,12 @@ export default function RecordPicker({
         value={shown}
         onClick={openPopup}
         onKeyDown={(e) => {
+          if (e.key === 'Enter' && shown) return; // already chosen: Enter goes to the next field
           if (['Enter', ' ', 'ArrowDown'].includes(e.key)) { e.preventDefault(); openPopup(); }
         }}
         slotProps={{
           inputLabel: shown || placeholder ? { shrink: true } : undefined,
-          htmlInput: { readOnly: true, style: { cursor: disabled ? 'default' : 'pointer' } },
+          htmlInput: { readOnly: true, 'data-picker': true, style: { cursor: disabled ? 'default' : 'pointer' } },
           input: {
             sx: { cursor: disabled ? 'default' : 'pointer' },
             endAdornment: (
