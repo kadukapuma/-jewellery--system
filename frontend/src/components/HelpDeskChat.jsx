@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Box, Paper, Typography, IconButton, TextField, Chip, Button, CircularProgress, Tooltip, Grow,
+  Box, Paper, Typography, IconButton, TextField, Chip, Button, CircularProgress, Tooltip, Grow, useMediaQuery,
 } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
@@ -11,6 +11,7 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import api, { errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { ForceLight } from '../ColorMode';
+import { DeskTabs, UpdatesPanel } from './Announcements';
 // The robot's own colours: glossy white body, dark visor, glowing green eyes and teal jetpack.
 export const robot = {
   body: '#F3F6F4',
@@ -134,8 +135,17 @@ function RequestDetail({ r }) {
   );
 }
 
-export default function HelpDeskChat({ open, onClose, onRobot }) {
+export default function HelpDeskChat({ open, onClose, onRobot, tab, onTab, updates, focusId }) {
   const { user, can } = useAuth();
+  const chatting = open && tab === 'chat';
+  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const dialog = useRef(null);
+  useEffect(() => {
+    if (open && !focusId && !dialog.current?.contains(document.activeElement)) {
+      const selected = dialog.current?.querySelector('[aria-selected="true"]');
+      (selected || dialog.current?.querySelector('[aria-label="Close help desk"]'))?.focus();
+    }
+  }, [open, focusId]);
   const canView = can('helpdesk.view');
   const canCreate = can('helpdesk.create');
 
@@ -179,7 +189,7 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
 
   // First open: greet, load what this user may ask, and check the help desk is switched on.
   useEffect(() => {
-    if (!open || started.current) return;
+    if (!chatting || started.current) return;
     started.current = true;
     onRobot?.('hi');
     (async () => {
@@ -195,7 +205,7 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
       setReady(true);
       await showMenu('What would you like to know? Type a question or tap one below.');
     })();
-  }, [open, onRobot, say, showMenu, user, canView, canCreate]);
+  }, [chatting, onRobot, say, showMenu, user, canView, canCreate]);
 
   // ---- Ask the assistant ------------------------------------------------
   const ask = async (text) => {
@@ -232,11 +242,14 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, typing, step]);
+  }, [messages, typing, step, chatting]);
 
   useEffect(() => {
-    if (open && (step === 'title' || step === 'description')) setTimeout(() => inputRef.current?.focus(), 60);
-  }, [open, step]);
+    if (chatting && (step === 'title' || step === 'description')) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 60);
+      return () => clearTimeout(timer);
+    }
+  }, [chatting, step]);
 
   const loadMeta = async () => {
     if (meta) return meta;
@@ -458,11 +471,13 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
 
   return (
     <ForceLight bare>
-    <Grow in={open} style={{ transformOrigin: 'bottom right' }} unmountOnExit={false}>
+    <Grow in={open} timeout={reduced ? 0 : 'auto'} style={{ transformOrigin: 'bottom right' }} unmountOnExit={false}>
       <Paper
+        ref={dialog}
         elevation={12}
         role="dialog"
         aria-label="Help desk chat"
+        onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
         sx={{
           pointerEvents: 'auto',
           position: 'fixed',
@@ -470,10 +485,11 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
           bottom: { xs: 128, sm: 150 },
           width: { xs: 'calc(100vw - 16px)', sm: expanded ? 'min(720px, calc(100vw - 48px))' : 460 },
           height: {
-            xs: 'calc(100vh - 150px)',
-            sm: expanded ? 'calc(100vh - 180px)' : 'min(680px, calc(100vh - 180px))',
+            xs: 'calc(100dvh - 150px)',
+            sm: expanded ? 'calc(100dvh - 180px)' : 'min(680px, calc(100dvh - 180px))',
           },
-          transition: 'width .25s ease, height .25s ease',
+          '@media (max-height: 500px)': { '&&': { bottom: 8, height: 'calc(100dvh - 16px)' } },
+          transition: reduced ? 'none' : 'width .25s ease, height .25s ease',
           display: open ? 'flex' : 'none',
           flexDirection: 'column',
           borderRadius: 3,
@@ -499,6 +515,9 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
           </IconButton>
         </Box>
 
+        {canView && <DeskTabs active={tab} onChange={onTab} count={updates.count} />}
+        {open && tab === 'updates' && <UpdatesPanel updates={updates} focusId={focusId} />}
+        <Box sx={{ display: chatting ? 'contents' : 'none' }}>
         {/* Messages */}
         <Box ref={scrollRef} sx={{ flex: 1, overflowY: 'auto', px: 1.5, py: 1.5, bgcolor: robot.body, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {messages.map((m) => {
@@ -635,6 +654,7 @@ export default function HelpDeskChat({ open, onClose, onRobot }) {
             )}
           </Box>
         )}
+        </Box>
       </Paper>
     </Grow>
     </ForceLight>

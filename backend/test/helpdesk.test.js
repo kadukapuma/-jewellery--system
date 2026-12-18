@@ -7,6 +7,8 @@ process.env.JWT_SECRET ||= 'test-secret';
 
 const taskManager = await import('../src/services/taskManager.service.js');
 const { default: helpdeskRoutes } = await import('../src/modules/helpdesk/helpdesk.routes.js');
+const { default: announcements } = await import('../src/modules/helpdesk/announcements.routes.js');
+const { livePool } = await import('../src/config/db.js');
 const { errorHandler } = await import('../src/middleware/errorHandler.js');
 
 const BASE = 'https://tm.example.com/api';
@@ -30,6 +32,7 @@ function makeApp(user) {
     next();
   });
   app.use('/api/helpdesk', helpdeskRoutes);
+  app.use('/api/v1/help-desk/announcements', announcements);
   app.use(errorHandler);
   return app;
 }
@@ -58,6 +61,65 @@ beforeEach(() => {
   calls = [];
   reply = () => json(200, { data: [] });
   taskManager.setTaskManagerOptions({ url: BASE, key: KEY, branchCode: 'BR01', fetch: mockFetch });
+});
+
+const updates = '/api/v1/help-desk/announcements';
+const item = id => ({ id, title: 'Update', message: 'Details', created_at: '2026-12-14T10:00:00Z' });
+
+test('updates require helpdesk.view for both reads and writes', async () => {
+  const app = makeApp({ ...staff, permissions: ['helpdesk.create'] });
+  assert.equal((await request(app, 'GET', updates)).status, 403);
+  assert.equal((await request(app, 'POST', updates + '/1/read')).status, 403);
+  assert.equal(calls.length, 0);
+});
+
+test('updates share a 30 second feed, validate membership and isolate user and site reads', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const records = new Set();
+  t.mock.method(livePool, 'query', async (sql, params) => {
+    if (sql.startsWith('INSERT')) {
+      params[0].forEach(row => records.add(row.join(':')));
+      return [];
+    }
+    const [user, site, ids] = params;
+    return [ids.filter(id => records.has([user, site, id].join(':'))).map(announcement_id => ({ announcement_id }))];
+  });
+  const app = makeApp(staff);
+  const other = makeApp({ ...staff, id: 8 });
+  let site = 1;
+  reply = () => json(200, { success: true, data: { site_id: site, items: [item(1), item(2), item(2)] } });
+  const list = async client => (await request(client, 'GET', updates)).body.data.items;
+  assert.deepEqual((await list(app)).map(i => i.id), [2, 1]);
+  assert.equal(calls[0].url, BASE + '/integration/announcements');
+  assert.equal(calls[0].init.headers['X-Api-Key'], KEY);
+  assert.equal((await request(app, 'POST', updates + '/3/read')).status, 404);
+  assert.equal((await request(app, 'POST', updates + '/read', '{"ids":[1,3]}')).status, 404);
+  assert.equal(records.size, 0);
+  for (let i = 0; i < 2; i++) assert.equal((await request(app, 'POST', updates + '/2/read')).status, 200);
+  assert.deepEqual((await list(app)).map(i => i.is_read), [true, false]);
+  assert.deepEqual((await list(other)).map(i => i.is_read), [false, false]);
+  assert.equal((await request(app, 'POST', updates + '/read', '{"ids":[1,2]}')).status, 200);
+  assert.equal(records.size, 2);
+  t.mock.timers.tick(29_999);
+  await list(app);
+  assert.equal(calls.length, 1);
+  site = 2;
+  t.mock.timers.tick(1);
+  assert.deepEqual((await list(app)).map(i => i.is_read), [false, false]);
+  assert.equal((await request(app, 'POST', updates + '/1/read', '{"site_id":1}')).status, 404);
+  assert.equal(calls.length, 2);
+});
+
+test('updates recover from malformed and unavailable feeds without caching errors', async () => {
+  const app = makeApp(staff);
+  reply = () => { throw new Error(KEY); };
+  const result = await request(app, 'GET', updates);
+  assert.equal(result.status, 502);
+  assert.ok(!JSON.stringify(result.body).includes(KEY));
+  reply = () => json(200, { success: false, data: { site_id: 1, items: [] } });
+  assert.equal((await request(app, 'GET', updates)).status, 502);
+  reply = () => json(200, { data: { site_id: 1, items: [] } });
+  assert.deepEqual((await request(app, 'GET', updates)).body.data.items, []);
 });
 
 test('meta: sends X-Api-Key and Accept headers to the Task Manager', async () => {

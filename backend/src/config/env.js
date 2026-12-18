@@ -39,6 +39,7 @@ export const env = {
   taskManager: {
     url: (process.env.TASK_MANAGER_API_URL || '').trim().replace(/\/+$/, ''),
     key: (process.env.TASK_MANAGER_API_KEY || '').trim(),
+    verifySSL: process.env.TASK_MANAGER_VERIFY_SSL?.trim().toLowerCase() !== 'false',
     branchCode: (process.env.TASK_MANAGER_BRANCH_CODE || '').trim(),
   },
 };

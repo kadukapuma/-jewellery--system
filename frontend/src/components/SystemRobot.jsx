@@ -5,11 +5,15 @@ import {
   IconButton,
   Tooltip,
   CircularProgress,
+  useMediaQuery,
 } from '@mui/material';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import { stone } from '../theme';
 import HelpDeskChat, { robot } from './HelpDeskChat';
 import { ForceLight } from '../ColorMode';
+import { useAuth } from '../auth/AuthContext';
+import useAnnouncements from './useAnnouncements';
+import { UpdateBell, UpdateBubble } from './Announcements';
 
 // Lazy-load Three.js 3D mascot component so the initial app bundle stays compact
 const RobotMascot = lazy(() => import('./robot-3d/RobotMascot'));
@@ -21,7 +25,17 @@ function isChristmasSeason(date = new Date()) {
 }
 
 export default function SystemRobot() {
+  const { user, can } = useAuth();
+  const enabled = can('helpdesk.view');
+  return <Beebo key={`${user?.id}:${enabled}`} userId={user?.id} enabled={enabled} />;
+}
+
+function Beebo({ userId, enabled }) {
   const isCheckout = !!useMatch('/pos');
+  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const trigger = useRef(null);
+  const [tab, setTab] = useState('chat');
+  const [focusId, setFocusId] = useState(null);
   // Robot animation controller ref
   const robotControlRef = useRef({
     pose: 'idle',
@@ -76,17 +90,25 @@ export default function SystemRobot() {
   };
 
   // The chat drives the robot: wave hello, jump for joy when a request is sent.
+  const poseTimer = useRef(null);
+  useEffect(() => () => clearTimeout(poseTimer.current), []);
   const handleRobot = useCallback((action) => {
     const ctl = robotControlRef.current;
-    if (!ctl) return;
-    if (action === 'jump') ctl.jumpReq = true;
-    if (action === 'hi') {
-      ctl.pose = 'hi';
-      setTimeout(() => {
-        if (robotControlRef.current.pose === 'hi') robotControlRef.current.pose = 'idle';
-      }, 1600);
-    }
-  }, []);
+    if (!ctl || reduced) return;
+    if (action === 'jump' || action === 'arrival') ctl.jumpReq = true;
+    if (action === 'jump' || (action !== 'arrival' && ctl.pose === 'hi')) return;
+    clearTimeout(poseTimer.current);
+    ctl.pose = action === 'reminder' ? 'bye' : 'hi';
+    poseTimer.current = setTimeout(() => { ctl.pose = 'idle'; }, action === 'arrival' ? 2600 : 1600);
+  }, [reduced]);
+
+  const updates = useAnnouncements(userId, enabled, handleRobot);
+  const hasUpdates = updates.count > 0;
+  useEffect(() => {
+    if (!hasUpdates || chatOpen || minimized || reduced) return;
+    const timer = setInterval(() => handleRobot('reminder'), 90_000);
+    return () => clearInterval(timer);
+  }, [hasUpdates, chatOpen, minimized, reduced, handleRobot]);
 
   // Toggle ducking underground / popping up
   const handleToggleMinimize = (e) => {
@@ -107,6 +129,18 @@ export default function SystemRobot() {
     }
   };
 
+  const showUpdates = item => {
+    if (minimized) handleToggleMinimize();
+    setTab('updates');
+    setFocusId(item?.id ?? null);
+    if (item) updates.expand(item);
+    openChat(true);
+  };
+  const closeChat = () => {
+    openChat(false);
+    trigger.current?.focus();
+  };
+
   return (
     <ForceLight
       sx={{
@@ -120,10 +154,14 @@ export default function SystemRobot() {
         pointerEvents: 'none', // Transparent wrapper so it doesn't block clicks outside
       }}
     >
-      <HelpDeskChat open={chatOpen} onClose={() => setChatOpen(false)} onRobot={handleRobot} />
+      <HelpDeskChat open={chatOpen} onClose={closeChat} onRobot={handleRobot}
+        tab={tab} onTab={value => { setFocusId(null); setTab(value); }} updates={updates} focusId={focusId} />
+      <UpdateBubble updates={updates} visible={!chatOpen && !minimized}
+        onRead={() => showUpdates(updates.latest)}
+        onDismiss={() => { updates.dismiss(); trigger.current?.focus(); }} />
 
       {/* "Need help?" bubble until the user has opened the chat once */}
-      {!minimized && !chatOpen && !hintSeen && (
+      {!minimized && !chatOpen && !hintSeen && !hasUpdates && (
         <Box
           onClick={() => openChat(true)}
           sx={{
@@ -158,7 +196,8 @@ export default function SystemRobot() {
           position: 'relative',
           width: { xs: 110, sm: 135 },
           transform: minimized ? 'translateY(60%)' : 'translateY(-6px)',
-          transition: 'transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          transition: reduced ? 'none' : 'transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)',
+          background: hasUpdates ? 'radial-gradient(ellipse, #a78bfa80, transparent 70%)' : undefined,
           cursor: minimized ? 'pointer' : 'default',
           '&:hover': minimized
             ? {
@@ -169,6 +208,7 @@ export default function SystemRobot() {
               },
         }}
       >
+        {hasUpdates && <UpdateBell count={updates.count} onClick={() => showUpdates()} />}
         {/* Top Control Bar: Minimize button (Only visible when fully surfaced) */}
         <Box
           sx={{
@@ -210,11 +250,23 @@ export default function SystemRobot() {
           arrow
         >
           <Box
+            ref={trigger}
+            role="button"
+            tabIndex={0}
+            aria-expanded={chatOpen}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
             onClick={() => {
               if (minimized) {
                 // Clicking while peeking underground pops him up with a celebratory jump!
                 handleToggleMinimize();
               } else {
+                setTab('chat');
+                setFocusId(null);
                 openChat(!chatOpen);
               }
             }}
