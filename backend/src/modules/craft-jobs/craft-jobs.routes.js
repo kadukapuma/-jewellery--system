@@ -10,7 +10,7 @@ import { cancelReason, grams, runCancel, sendCancel } from '../../utils/cancelEf
 import { cancelledRecordRoutes } from '../../utils/cancelledRecords.js';
 import { snapshot } from '../../utils/recycleBin.js';
 import { adminApproval, registered } from '../../utils/changeGuard.js';
-import { nextDocumentNumber } from '../../utils/sequences.js';
+import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { getCurrentPrice } from '../gold-prices/gold-prices.service.js';
 import { goldHeldOfKarat } from '../craftsmen/craftsmen.gold.js';
 
@@ -297,11 +297,12 @@ router.post('/:id/complete', requirePermission('craft_jobs.complete'), async (re
     let itemId = job.item_id;
     if (job.job_type === 'new') {
       const barcode = await nextDocumentNumber(conn, 'ITEM');
+      const itemCode = await nextItemCode(conn, job.category_id, data.item_code, barcode);
       const [itemResult] = await conn.query(
         `INSERT INTO items (item_code, barcode, name, category_id, karat_id, source, net_weight_g, wastage_g, making_charge,
                             price_min_percent, price_max_percent, cost_price, stock_qty, status, description)
          VALUES (?, ?, ?, ?, ?, 'craft', ?, ?, ?, ?, ?, ?, 1, 'in_stock', ?)`,
-        [data.item_code || barcode, barcode, data.item_name, job.category_id, job.karat_id, data.returned_weight_g, wastage,
+        [itemCode, barcode, data.item_name, job.category_id, job.karat_id, data.returned_weight_g, wastage,
           data.making_charge, data.price_min_percent, data.price_max_percent, round2(goldCost + data.craftsman_fee),
           `Made in ${job.job_no} by ${job.craftsman_name}`],
       );

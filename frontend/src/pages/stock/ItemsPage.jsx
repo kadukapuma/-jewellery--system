@@ -198,6 +198,7 @@ export default function ItemsPage() {
                 )}
                 <TableCell>Code</TableCell>
                 <TableCell>Item</TableCell>
+                <TableCell>Category</TableCell>
                 <TableCell>Karat</TableCell>
                 <TableCell align="right">Net wt</TableCell>
                 <TableCell align="right">Wastage</TableCell>
@@ -223,7 +224,11 @@ export default function ItemsPage() {
                   </TableCell>
                   <TableCell sx={{ minWidth: 180 }}>
                     <Typography variant="body2">{i.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">{i.category_name}</Typography>
+                    {i.description && <Typography variant="caption" color="text.secondary">{i.description}</Typography>}
+                  </TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    <Typography variant="body2">{i.category_name}</Typography>
+                    {i.category_code && <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{i.category_code}</Typography>}
                   </TableCell>
                   <TableCell>{i.karat_name}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatWeight(i.net_weight_g)}</TableCell>
@@ -257,7 +262,7 @@ export default function ItemsPage() {
               ))}
               {!loading && !data.items.length && (
                 <TableRow>
-                  <TableCell colSpan={12} align="center" sx={{ py: 5, color: 'text.secondary' }}>
+                  <TableCell colSpan={13} align="center" sx={{ py: 5, color: 'text.secondary' }}>
                     {filters.search ? `Nothing matches “${filters.search}”` : 'No items here yet'}
                   </TableCell>
                 </TableRow>

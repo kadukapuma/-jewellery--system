@@ -221,6 +221,8 @@ CREATE TABLE gold_prices (
 CREATE TABLE categories (
   id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name           VARCHAR(100) NOT NULL UNIQUE,
+  code_prefix    VARCHAR(10)  NULL UNIQUE,              -- item codes for this category: RNG -> RNG-0001
+  next_item_no   INT UNSIGNED NOT NULL DEFAULT 1,       -- next running number for code_prefix
   category_type  ENUM('jewellery','biscuit','other') NOT NULL DEFAULT 'jewellery',
   description    VARCHAR(255) NULL,
   is_active      TINYINT(1) NOT NULL DEFAULT 1,

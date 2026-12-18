@@ -4,7 +4,7 @@ import { calcItemPrice, calcPriceRange } from '../../services/pricing.js';
 
 // Item + category, karat and today's gram price for its karat.
 export const ITEM_SELECT = `
-  SELECT i.*, c.name AS category_name, c.category_type, k.name AS karat_name,
+  SELECT i.*, c.name AS category_name, c.code_prefix AS category_code, c.category_type, k.name AS karat_name,
          cp.gram_price AS current_gram_price
   FROM items i
   JOIN categories c ON c.id = i.category_id

@@ -8,7 +8,7 @@ import { PAYMENT_METHODS, checkPriceRange, dateSchema, gramsSchema, optionalText
 import { writeAudit } from '../../utils/audit.js';
 import { adminApproval, registered } from '../../utils/changeGuard.js';
 import { moveToBin, snapshot } from '../../utils/recycleBin.js';
-import { nextDocumentNumber } from '../../utils/sequences.js';
+import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { allocatePayment, applyAdvances, recomputePurchase } from '../supplier-payments/supplier-payments.service.js';
 import { BANK_JOIN_SQL, BANK_LABEL_SQL, bankAccountIdField, resolveBankAccount } from '../../utils/bankAccount.js';
 
@@ -184,11 +184,12 @@ router.post('/', requirePermission('purchases.create'), registered('purchases.cr
         if (!karat?.is_active) throw new HttpError(400, `Line ${index + 1}: choose an active karat`);
 
         const barcode = await nextDocumentNumber(conn, 'ITEM');
+        const itemCode = await nextItemCode(conn, line.category_id, line.item_code, barcode);
         const [itemResult] = await conn.query(
           `INSERT INTO items (item_code, barcode, name, category_id, karat_id, source, net_weight_g, wastage_g,
                               making_charge, price_min_percent, price_max_percent, cost_price, stock_qty, status)
            VALUES (?, ?, ?, ?, ?, 'purchase', ?, ?, ?, ?, ?, ?, ?, 'in_stock')`,
-          [line.item_code || barcode, barcode, line.name, line.category_id, line.karat_id, line.net_weight_g,
+          [itemCode, barcode, line.name, line.category_id, line.karat_id, line.net_weight_g,
             line.wastage_g, line.making_charge, line.price_min_percent, line.price_max_percent, unitCost, line.qty],
         );
         itemId = itemResult.insertId;

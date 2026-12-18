@@ -526,7 +526,8 @@ export async function renumberClashes(conn, live, rep) {
   let changed = 0;
   for (const n of NUMBERED.filter((x) => !TXN_NUMBERED.includes(x))) {
     const [rows] = await conn.query(
-      `SELECT r.id, r.${q(n.col)} AS num${n.alsoCol ? `, r.${q(n.alsoCol)} AS also` : ''}
+      `SELECT r.id, r.${q(n.col)} AS num${n.alsoCol ? `, r.${q(n.alsoCol)} AS also,
+              EXISTS (SELECT 1 FROM ${q(live)}.${q(n.table)} l WHERE l.${q(n.alsoCol)} = r.${q(n.alsoCol)} AND l.id <> r.id) AS also_clash` : ''}
        FROM ${q(rep)}.${q(n.table)} r
        WHERE (r.id >= ${REPORT_ID_START}
               OR r.id IN (SELECT o.row_id FROM ${q(rep)}.report_overrides o WHERE o.table_name = ${str(n.table)}))
@@ -541,8 +542,9 @@ export async function renumberClashes(conn, live, rep) {
       await conn.query(`UPDATE ${q(rep)}.document_sequences SET next_number = next_number + 1 WHERE code = ?`, [n.code]);
       const fresh = seq.prefix + String(seq.next_number).padStart(seq.pad_length, '0');
       await conn.query(`UPDATE ${q(rep)}.${q(n.table)} SET ${q(n.col)} = ? WHERE id = ?`, [fresh, row.id]);
-      // item_code follows the barcode when it was the barcode (or clashes too).
-      if (n.alsoCol && (row.also === row.num || String(row.also).startsWith(OLD_PREFIX))) {
+      // item_code follows the barcode when it was the barcode, or when the real system has since used it
+      // (e.g. a category code RNG-0005 made in the copy and later in the real system too).
+      if (n.alsoCol && (row.also === row.num || String(row.also).startsWith(OLD_PREFIX) || Number(row.also_clash))) {
         await conn.query(`UPDATE ${q(rep)}.${q(n.table)} SET ${q(n.alsoCol)} = ? WHERE id = ?`, [fresh, row.id]);
       }
       changed += 1;

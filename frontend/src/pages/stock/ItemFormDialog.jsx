@@ -39,7 +39,12 @@ export default function ItemFormDialog({ item, categories, karats, onClose, onSa
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const canCost = can('items.view_cost');
-  const biscuit = categories.find((c) => c.id === form.category_id)?.category_type === 'biscuit';
+  const chosenCategory = categories.find((c) => c.id === form.category_id);
+  const biscuit = chosenCategory?.category_type === 'biscuit';
+  // Code a new item gets when none is typed: the category's next number (RNG-0001), else the barcode.
+  const autoCode = chosenCategory?.code_prefix
+    ? `${chosenCategory.code_prefix}-${String(chosenCategory.next_item_no).padStart(4, '0')}`
+    : '';
 
   useEffect(() => {
     if (!can('gold_prices.view')) return;
@@ -115,7 +120,7 @@ export default function ItemFormDialog({ item, categories, karats, onClose, onSa
             <FormSection title="Item details">
               <Grid size={{ xs: 12, sm: 8 }}>{field('name', 'Item name', { required: true, autoFocus: true, placeholder: 'Ladies ring with stone' })}</Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
-                {field('item_code', 'Item code', isNew ? { placeholder: 'Auto', helperText: 'Blank = same as barcode' } : { required: true, helperText: `Barcode ${item.barcode}` })}
+                {field('item_code', 'Item code', isNew ? { placeholder: autoCode || 'Auto', helperText: autoCode ? `Blank = ${autoCode}` : 'Blank = same as barcode' } : { required: true, helperText: `Barcode ${item.barcode}` })}
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 {field('category_id', 'Category', {

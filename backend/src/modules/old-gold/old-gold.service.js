@@ -3,7 +3,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { gramsSchema, optionalText } from '../../utils/validation.js';
 import { assertDayOpen } from '../../utils/dayLock.js';
 import { writeAudit } from '../../utils/audit.js';
-import { nextDocumentNumber } from '../../utils/sequences.js';
+import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { calcOldGoldValue } from '../../services/pricing.js';
 import { getCurrentPrice } from '../gold-prices/gold-prices.service.js';
 import { grams, money } from '../../utils/cancelEffects.js';
@@ -106,11 +106,12 @@ export async function createOldGoldReceipt(conn, req, {
 
   for (const l of priced.lines) {
     const barcode = await nextDocumentNumber(conn, 'ITEM');
+    const itemCode = await nextItemCode(conn, l.category_id, null, barcode);
     const [item] = await conn.query(
       `INSERT INTO items (item_code, barcode, name, category_id, karat_id, source, net_weight_g, wastage_g,
                           making_charge, price_min_percent, price_max_percent, cost_price, stock_qty, status, description)
        VALUES (?, ?, ?, ?, ?, 'old_gold', ?, 0, 0, 0, 0, ?, 1, 'in_stock', ?)`,
-      [barcode, barcode, l.description, l.category_id, l.karat_id, l.net_weight_g, l.value, `Old gold ${receiptNo}`],
+      [itemCode, barcode, l.description, l.category_id, l.karat_id, l.net_weight_g, l.value, `Old gold ${receiptNo}`],
     );
     await conn.query(
       `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, created_by)

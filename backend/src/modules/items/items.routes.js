@@ -8,7 +8,7 @@ import { checkPriceRange, dateSchema, gramsSchema as grams, optionalText, priceR
 import { writeAudit } from '../../utils/audit.js';
 import { moveToBin, snapshot } from '../../utils/recycleBin.js';
 import { adminApproval } from '../../utils/changeGuard.js';
-import { nextDocumentNumber } from '../../utils/sequences.js';
+import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { ITEM_SELECT, findItem, presentItem } from './items.service.js';
 
 const router = Router();
@@ -279,15 +279,16 @@ router.post('/', requirePermission('items.create'), async (req, res) => {
   const id = await withTransaction(async (conn) => {
     await checkCategoryAndKarat(conn, data.category_id, data.karat_id);
     const barcode = await nextDocumentNumber(conn, 'ITEM');
+    const itemCode = await nextItemCode(conn, data.category_id, data.item_code, barcode);
     const [result] = await conn.query(
       `INSERT INTO items (item_code, barcode, name, category_id, karat_id, source, net_weight_g, wastage_g,
                           making_charge, price_min_percent, price_max_percent, cost_price, stock_qty, status, description)
        VALUES (?, ?, ?, ?, ?, 'opening', ?, ?, ?, ?, ?, ?, ?, 'in_stock', ?)`,
-      [data.item_code || barcode, barcode, data.name, data.category_id, data.karat_id, data.net_weight_g, data.wastage_g,
+      [itemCode, barcode, data.name, data.category_id, data.karat_id, data.net_weight_g, data.wastage_g,
         data.making_charge, data.price_min_percent, data.price_max_percent, costPrice, data.stock_qty, data.description],
     );
     await logStock(conn, req, result.insertId, data.stock_qty, data.net_weight_g);
-    await writeAudit(conn, req, { action: 'create', table: 'items', recordId: result.insertId, newValues: { ...data, barcode } });
+    await writeAudit(conn, req, { action: 'create', table: 'items', recordId: result.insertId, newValues: { ...data, item_code: itemCode, barcode } });
     return result.insertId;
   });
   res.status(201).json(await findItem(pool, id, req));
