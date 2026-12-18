@@ -94,7 +94,7 @@ export const INTENTS = {
                 COALESCE(SUM(((i.net_weight_g + i.wastage_g) * cp.gram_price + i.making_charge) * i.stock_qty), 0) AS value_now,
                 COALESCE(SUM(i.cost_price * i.stock_qty), 0) AS cost
          FROM items i LEFT JOIN v_current_gold_prices cp ON cp.karat_id = i.karat_id
-         WHERE i.status = 'in_stock' AND i.stock_qty > 0`,
+         WHERE i.status IN ('in_stock', 'reserved') AND i.stock_qty > 0`,
       );
       const [[w]] = await db.query("SELECT COUNT(*) AS n FROM items WHERE status = 'with_craftsman'");
       const cards = [

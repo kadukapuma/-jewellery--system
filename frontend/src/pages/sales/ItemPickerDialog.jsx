@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Box, Button, Checkbox, Chip, DialogActions, DialogContent, DialogTitle, InputAdornment, LinearProgress, MenuItem,
-  Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Typography,
+  Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tooltip, Typography,
 } from '@mui/material';
 import Dialog from '../../components/Dialog';
 import TextField from '../../components/TextField';
@@ -10,14 +10,15 @@ import api, { errorMessage } from '../../api/client';
 import { formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import PriceRange from '../../components/PriceRange';
-
-const sellable = (item) => item.stock_qty > 0 && item.current_gram_price !== null;
+import { freeQty, sellBlock } from '../../utils/stock';
 
 // Browse every in-stock item and pick one or more for the bill.
-// single: one click picks one item and closes (used by craft jobs); params / canPick change which items show and can be picked.
+// single: one click picks one item and closes (used by craft jobs); params change which items show.
+// pickBlock(item): why it cannot be picked (shown on hover), or null when it can.
+// target: what the picked items go on ('bill', 'order' ...), for the button and the "On ..." chip.
 export default function ItemPickerDialog({
-  inCart = new Set(), onClose, onAdd, single = false, params: extraParams = { status: 'in_stock' }, canPick: allowed = sellable,
-  title = 'Select items', emptyText = 'No items in stock match',
+  inCart = new Set(), onClose, onAdd, single = false, params: extraParams = { status: 'in_stock' }, pickBlock = sellBlock,
+  title = 'Select items', emptyText = 'No items in stock match', target = 'bill',
 }) {
   const paramsKey = JSON.stringify(extraParams);
   const [categories, setCategories] = useState([]);
@@ -58,7 +59,8 @@ export default function ItemPickerDialog({
     return () => { active = false; };
   }, [filters, page, pageSize, paramsKey]);
 
-  const canPick = (item) => allowed(item) && !inCart.has(item.id);
+  const blockOf = (item) => (inCart.has(item.id) ? `Already on the ${target}` : pickBlock(item));
+  const canPick = (item) => !blockOf(item);
 
   const toggle = (item) => {
     if (!canPick(item)) return;
@@ -115,9 +117,12 @@ export default function ItemPickerDialog({
             <TableBody>
               {data.items.map((i) => {
                 const added = inCart.has(i.id);
-                const disabled = !canPick(i);
+                const reason = blockOf(i);
+                const disabled = !!reason;
+                const kept = Number(i.reserved_qty || 0);
                 return (
-                  <TableRow key={i.id} hover={!disabled} selected={picked.has(i.id)} onClick={() => toggle(i)}
+                  <Tooltip key={i.id} title={reason || ''} placement="top" followCursor disableInteractive>
+                  <TableRow hover={!disabled} selected={picked.has(i.id)} onClick={() => toggle(i)}
                     onDoubleClick={() => { if (!disabled) onAdd([i]); }}
                     sx={{ cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.55 : 1 }}>
                     <TableCell padding="checkbox">
@@ -135,10 +140,14 @@ export default function ItemPickerDialog({
                     <TableCell align="right" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                       <PriceRange item={i} missingColor="warning.main" />
                     </TableCell>
-                    <TableCell align="right">
-                      {added ? <Chip size="small" label="On bill" /> : i.stock_qty}
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      {added ? <Chip size="small" label={`On ${target}`} /> : kept > 0 ? freeQty(i) : i.stock_qty}
+                      {!added && kept > 0 && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{kept} kept for customers</Typography>
+                      )}
                     </TableCell>
                   </TableRow>
+                  </Tooltip>
                 );
               })}
               {!loading && !data.items.length && (
@@ -152,12 +161,12 @@ export default function ItemPickerDialog({
       </DialogContent>
       <DialogActions>
         <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto', ml: 1 }}>
-          {single ? 'Click an item to choose it' : 'Click to tick, double-click to add one straight away'}
+          {single ? 'Click an item to choose it' : 'Click to tick, double-click to add one straight away · hover a greyed item to see why'}
         </Typography>
         <Button onClick={onClose}>Cancel</Button>
         {!single && (
           <Button variant="contained" disabled={!picked.size} onClick={() => onAdd([...picked.values()])}>
-            Add {picked.size || ''} to bill
+            Add {picked.size || ''} to {target}
           </Button>
         )}
       </DialogActions>

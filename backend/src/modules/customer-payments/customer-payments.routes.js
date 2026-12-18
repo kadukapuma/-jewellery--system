@@ -38,11 +38,13 @@ const listSchema = z.object({
 
 const PAYMENT_SELECT = `
   SELECT p.*, c.name AS customer_name, c.phone AS customer_phone, s.invoice_no AS counter_invoice_no, u.name AS created_by_name,
+         ao.order_no AS advance_order_no, ao.status AS advance_order_status,
          COALESCE((SELECT SUM(a.amount) FROM customer_payment_allocations a WHERE a.payment_id = p.id), 0) AS allocated,
          ${BANK_LABEL_SQL()} AS bank_account_label
   FROM customer_payments p
   LEFT JOIN customers c ON c.id = p.customer_id
   LEFT JOIN sales s ON s.id = p.sale_id
+  LEFT JOIN advance_orders ao ON ao.id = p.advance_order_id
   JOIN users u ON u.id = p.created_by
   ${BANK_JOIN_SQL('p')}`;
 
@@ -56,7 +58,7 @@ async function findPayment(db, id) {
     [id],
   );
   const allocated = Number(payment.allocated);
-  return { ...payment, allocated, unallocated: Math.round((payment.amount - allocated) * 100) / 100, allocations };
+  return { ...payment, allocated, unallocated: Math.round((payment.amount - Number(payment.locked_amount) - allocated) * 100) / 100, allocations };
 }
 
 router.get('/', requirePermission('customer_payments.view'), async (req, res) => {
@@ -78,7 +80,7 @@ router.get('/', requirePermission('customer_payments.view'), async (req, res) =>
   res.json({
     total,
     sum_amount: Number(amount),
-    payments: rows.map((r) => ({ ...r, allocated: Number(r.allocated), unallocated: Math.round((r.amount - r.allocated) * 100) / 100 })),
+    payments: rows.map((r) => ({ ...r, allocated: Number(r.allocated), unallocated: Math.round((r.amount - Number(r.locked_amount) - r.allocated) * 100) / 100 })),
   });
 });
 
@@ -118,6 +120,9 @@ router.post('/:id/cancel', requirePermission('customer_payments.cancel'), regist
     const payment = await findPayment(conn, id);
     if (payment.status === 'cancelled') throw new HttpError(400, 'This receipt is already cancelled');
     if (payment.old_gold_id) throw new HttpError(400, 'This is the value of old gold taken in. Cancel it from Old Gold (the gold goes back to the customer).');
+    if (Number(payment.locked_amount) > 0) {
+      throw new HttpError(400, `This money was already settled when advance order ${payment.advance_order_no} was cancelled (refunded or kept by the shop), so the receipt cannot be cancelled.`);
+    }
     await assertDayOpen(conn, payment.payment_date);
     await fx.watchCustomer(conn, payment.customer_id);
     await fx.watchSales(conn, payment.allocations.map((a) => a.sale_id));

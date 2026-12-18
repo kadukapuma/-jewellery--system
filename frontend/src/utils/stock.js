@@ -55,3 +55,20 @@ export function movementLink(m) {
   if (m.ref_table === 'old_gold_receipts') return `/old-gold/${m.ref_id}`;
   return null;
 }
+
+// Pieces that can be sold or used: in stock and not kept for a customer on an advance order.
+export const freeQty = (item) => Math.max(0, Number(item.stock_qty || 0) - Number(item.reserved_qty || 0));
+
+// Why an item cannot be sold or kept for a customer now (null = it can). Shown on hover in the item picker.
+export function sellBlock(item) {
+  if (!['in_stock', 'reserved'].includes(item.status) || Number(item.stock_qty) < 1) {
+    return item.status === 'sold' ? 'Already sold' : item.status === 'with_craftsman' ? 'With a craftsman' : 'Not in stock';
+  }
+  if (!freeQty(item)) {
+    return `Every piece is kept for customers on advance order ${item.reserved_order_no || ''}`.trim();
+  }
+  if (item.current_gram_price === null || item.current_gram_price === undefined) {
+    return `No gold price for ${item.karat_name} today. Update gold prices first.`;
+  }
+  return null;
+}

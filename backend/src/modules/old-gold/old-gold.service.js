@@ -159,11 +159,14 @@ export async function cancelOldGoldReceipt(conn, req, receipt, reason, fx = null
   if (receipt.status === 'cancelled') throw new HttpError(400, 'This old gold receipt is already cancelled');
   await assertDayOpen(conn, receipt.receipt_date);
   const [items] = await conn.query(
-    `SELECT i.id, i.item_code, i.name, i.status, i.stock_qty, l.net_weight_g
+    `SELECT i.id, i.item_code, i.name, i.status, i.stock_qty, i.reserved_qty, l.net_weight_g
      FROM old_gold_lines l JOIN items i ON i.id = l.item_id WHERE l.receipt_id = ? FOR UPDATE`,
     [receipt.id],
   );
   for (const i of items) {
+    if (i.reserved_qty > 0) {
+      throw new HttpError(400, `${i.item_code} is kept for a customer on an advance order, so this old gold cannot be given back.`);
+    }
     if (i.status !== 'in_stock' || i.stock_qty !== 1) {
       throw new HttpError(400, `${i.item_code} is no longer in stock (sold or with a craftsman), so this old gold cannot be given back.`);
     }

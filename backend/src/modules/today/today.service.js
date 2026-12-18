@@ -40,11 +40,12 @@ export const MODULES = [
     // 'old_gold' receipts are gold taken in, not money; they show under Old Gold.
     sql: `SELECT p.id, p.receipt_no AS ref_no, p.payment_date AS time, COALESCE(c.name, 'Walk-in') AS party,
                  p.method, p.amount, p.status,
-                 COALESCE(CONCAT('Bill ', s.invoice_no), CONCAT('Repair ', r.repair_no), p.notes) AS note
+                 COALESCE(CONCAT('Bill ', s.invoice_no), CONCAT('Repair ', r.repair_no), CONCAT('Advance order ', ao.order_no), p.notes) AS note
           FROM customer_payments p
           LEFT JOIN customers c ON c.id = p.customer_id
           LEFT JOIN sales s ON s.id = p.sale_id
           LEFT JOIN repair_orders r ON r.id = p.repair_id
+          LEFT JOIN advance_orders ao ON ao.id = p.advance_order_id
           WHERE p.method <> 'old_gold' AND ${ON_DAY('p.payment_date')} ORDER BY p.payment_date DESC, p.id DESC`,
     params: (d) => [d, d],
   },
@@ -121,6 +122,21 @@ export const MODULES = [
           FROM repair_orders r JOIN customers c ON c.id = r.customer_id
           WHERE r.received_date = ? OR r.delivered_date = ? ORDER BY r.id DESC`,
     params: (d) => [d, d, d],
+  },
+  {
+    key: 'advance_orders',
+    table: 'advance_orders',
+    label: 'Advance Orders',
+    perm: 'advance_orders.view',
+    // Opened, handed over or cancelled today. Amount: money paid on the order.
+    sql: `SELECT o.id, o.order_no AS ref_no, o.updated_at AS time, c.name AS party,
+                 CASE WHEN o.cancel_date = ? THEN 'cancelled' WHEN o.released_date = ? THEN 'released' ELSE 'opened' END AS method,
+                 COALESCE((SELECT SUM(p.amount) FROM customer_payments p WHERE p.advance_order_id = o.id AND p.status = 'active'), 0) AS amount,
+                 o.status,
+                 (SELECT GROUP_CONCAT(i.item_code ORDER BY l.id SEPARATOR ', ') FROM advance_order_lines l JOIN items i ON i.id = l.item_id WHERE l.order_id = o.id) AS note
+          FROM advance_orders o JOIN customers c ON c.id = o.customer_id
+          WHERE o.order_date = ? OR o.released_date = ? OR o.cancel_date = ? ORDER BY o.id DESC`,
+    params: (d) => [d, d, d, d, d],
   },
   {
     key: 'craft_jobs',

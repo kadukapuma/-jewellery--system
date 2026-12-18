@@ -30,6 +30,7 @@ export const NUMBERED = [
   { code: 'EXP', table: 'expenses', col: 'expense_no' },
   { code: 'CSH', table: 'cash_entries', col: 'entry_no' },
   { code: 'REP', table: 'repair_orders', col: 'repair_no' },
+  { code: 'ADV', table: 'advance_orders', col: 'order_no' },
   { code: 'OGR', table: 'old_gold_receipts', col: 'receipt_no' },
   { code: 'SM', table: 'salesmen', col: 'code' },
   { code: 'ITEM', table: 'items', col: 'barcode', alsoCol: 'item_code' },
@@ -45,7 +46,7 @@ export const MIRROR_TABLES = ['roles', 'permissions', 'role_permissions', 'users
 // Everything else (customers, items, karats, prices, accounts...) is master data and is copied in full.
 export const POSTED_ROOTS = [
   'sales', 'customer_payments', 'old_gold_receipts', 'purchases', 'supplier_payments',
-  'craftsman_payments', 'repair_orders', 'craft_jobs', 'expenses', 'cash_entries',
+  'craftsman_payments', 'repair_orders', 'craft_jobs', 'expenses', 'cash_entries', 'advance_orders',
 ];
 // Would show real activity that was not posted: never copied, and earlier copied rows are cleared.
 // Rows the reporting database made itself (ids from REPORT_ID_START) are kept.
@@ -60,7 +61,7 @@ export const TXN_NUMBERED = NUMBERED.filter((n) => POSTED_ROOTS.includes(n.table
 export const ROOT_DATES = {
   sales: 'sale_date', customer_payments: 'payment_date', old_gold_receipts: 'receipt_date', purchases: 'purchase_date',
   supplier_payments: 'payment_date', craftsman_payments: 'payment_date', repair_orders: 'received_date',
-  craft_jobs: 'issue_date', expenses: 'expense_date', cash_entries: 'entry_date',
+  craft_jobs: 'issue_date', expenses: 'expense_date', cash_entries: 'entry_date', advance_orders: 'order_date',
 };
 
 // Never copied: the copy keeps its own numbering and migration record.

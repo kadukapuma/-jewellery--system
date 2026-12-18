@@ -69,7 +69,10 @@ function FinanceView({ data }) {
     { key: 'supplier', label: 'Supplier payments', count: t.counts.supplier_payments, amount: t.supplier_payments },
     { key: 'craftsman', label: 'Craftsman payments', count: t.counts.craftsman_payments, amount: t.craftsman_payments },
     { key: 'expense', label: 'Shop expenses', count: t.counts.expenses, amount: t.expenses },
-  ];
+    { key: 'old_gold', label: 'Old gold bought for cash', count: t.counts.old_gold, amount: t.old_gold },
+    { key: 'sale_refund', label: 'Sales return refunds', count: t.counts.sales_refunds, amount: t.sales_refunds },
+    { key: 'advance_refund', label: 'Advance order refunds', count: t.counts.advance_refunds, amount: t.advance_refunds },
+  ].filter((r) => ['supplier', 'craftsman', 'expense'].includes(r.key) || r.amount > 0);
   const ownerRows = [
     { key: 'opening', label: 'Opening balances', amount: t.opening },
     { key: 'capital', label: 'Capital put in by owner', amount: t.capital_in },
@@ -86,10 +89,10 @@ function FinanceView({ data }) {
       <Typography sx={{ fontWeight: 600, mb: 1.5 }}>In this period</Typography>
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
-          <StatCard tone="gold" label="Money in" note={`${t.counts.receipts} customer receipt(s)`} value={round(t.money_in)} to="/customer-payments" />
+          <StatCard tone="gold" label="Money in" note={`${t.counts.receipts} customer receipt(s)${t.supplier_refunds > 0 ? ` + ${t.counts.supplier_refunds} supplier refund(s)` : ''}`} value={round(t.money_in)} to="/customer-payments" />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
-          <StatCard tone="light" label="Money out" note="Suppliers, craftsmen and expenses" value={round(t.money_out)} to="/expenses" />
+          <StatCard tone="light" label="Money out" note="Suppliers, craftsmen, expenses, old gold and refunds" value={round(t.money_out)} to="/expenses" />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 4 }}>
           <StatCard tone="gray" label="Net cash flow" note={t.net > 0 ? 'More came in than went out' : t.net < 0 ? 'More went out than came in' : 'In and out are equal'} value={round(t.net)} />

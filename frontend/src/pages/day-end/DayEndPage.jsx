@@ -264,7 +264,7 @@ function DayView({ data }) {
             { label: 'Time', nowrap: true, render: (r) => formatTime(r.payment_date) },
             { label: 'Receipt', nowrap: true, render: (r) => r.receipt_no },
             { label: 'Customer', render: (r) => r.customer },
-            { label: 'For', render: (r) => (r.repair_no ? `Repair ${r.repair_no}` : r.invoice_no ? `${r.invoice_no}${r.with_todays_bill ? '' : ' (old bill)'}` : 'Account / advance') },
+            { label: 'For', render: (r) => (r.repair_no ? `Repair ${r.repair_no}` : r.advance_order_no ? `Advance order ${r.advance_order_no}` : r.invoice_no ? `${r.invoice_no}${r.with_todays_bill ? '' : ' (old bill)'}` : 'Account / advance') },
             { label: 'Method', render: (r) => `${method(r.method)}${r.reference_no ? ` · ${r.reference_no}` : ''}` },
             { label: 'Amount', align: 'right', render: (r) => formatMoney(r.amount) },
           ]}
@@ -469,6 +469,23 @@ function DayView({ data }) {
                 { label: 'Weight', align: 'right', nowrap: true, render: (r) => g(r.weight_g) },
                 { label: 'Notes', render: (r) => r.notes || r.job_no || '—' },
               ]} />
+            </Grid>
+          )}
+          {s.advance_orders && (
+            <Grid size={{ xs: 12 }}>
+              <ReportTable
+                title={`Advance orders · ${s.advance_orders.totals.opened} opened · ${s.advance_orders.totals.released} handed over · ${s.advance_orders.totals.cancelled} cancelled (refunded ${formatMoney(s.advance_orders.totals.refunded)}, kept ${formatMoney(s.advance_orders.totals.kept)}) · ${s.advance_orders.totals.open_now} open now`}
+                rows={s.advance_orders.list}
+                empty="No advance orders on this day"
+                columns={[
+                  { label: 'Order', nowrap: true, render: (r) => r.order_no },
+                  { label: 'Customer', render: (r) => r.customer },
+                  { label: 'Items', render: (r) => r.items || '—' },
+                  { label: 'Today', render: (r) => [r.opened_today && 'Opened', r.released_today && r.status === 'released' && `Handed over on ${r.invoice_no}`, r.cancelled_today && r.status === 'cancelled' && 'Cancelled'].filter(Boolean).join(' · ') },
+                  { label: 'Refunded', align: 'right', render: (r) => (r.cancelled_today && r.refund_amount > 0 ? formatMoney(r.refund_amount) : '—') },
+                  { label: 'Kept', align: 'right', render: (r) => (r.cancelled_today && r.deduction > 0 ? formatMoney(r.deduction) : '—') },
+                ]}
+              />
             </Grid>
           )}
           {s.repairs && (

@@ -65,10 +65,13 @@ export function CancelEffects({ effects, onNavigate }) {
 // shows that list, and after the real cancel shows what did change.
 //   url: the cancel endpoint, e.g. /sales/12/cancel
 //   onDone(result): called when the user closes the "done" view (result = the cancelled record from the server)
+//   body: extra fields sent with the preview and the cancel (the preview is asked again when they change);
+//   children: inputs for those fields, shown above the list; blocked: a reason the cancel cannot be sent yet
 export default function CancelDialog({
   title, url, intro, reasonRequired = false, defaultReason = '', reasonPlaceholder,
-  keepText = 'Keep it', confirmText = 'Cancel it', doneText = 'Close', onClose, onDone,
+  keepText = 'Keep it', confirmText = 'Cancel it', doneText = 'Close', onClose, onDone, body, children, blocked = '',
 }) {
+  const bodyKey = JSON.stringify(body || {});
   const [reason, setReason] = useState(defaultReason);
   const [preview, setPreview] = useState(null); // effects list
   const [previewError, setPreviewError] = useState('');
@@ -78,7 +81,9 @@ export default function CancelDialog({
 
   useEffect(() => {
     let active = true;
-    api.post(url, { preview: true })
+    setPreview(null);
+    setPreviewError('');
+    api.post(url, { ...JSON.parse(bodyKey), preview: true })
       .then((r) => active && setPreview(r.data.effects || []))
       .catch((err) => {
         if (!active) return;
@@ -88,14 +93,14 @@ export default function CancelDialog({
         else setPreviewError(errorMessage(err));
       });
     return () => { active = false; };
-  }, [url]);
+  }, [url, bodyKey]);
 
   const cancel = async () => {
     if (reasonRequired && !reason.trim()) { setError('Give a reason'); return; }
     setBusy(true);
     setError('');
     try {
-      const r = await api.post(url, { reason: reason.trim() });
+      const r = await api.post(url, { ...JSON.parse(bodyKey), reason: reason.trim() });
       setDone(r.data);
     } catch (err) {
       setError(errorMessage(err));
@@ -128,6 +133,7 @@ export default function CancelDialog({
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         {intro && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{intro}</Typography>}
+        {children}
         {previewError ? (
           <Alert severity="error" sx={{ mb: 2 }}>{previewError}</Alert>
         ) : (
@@ -149,7 +155,7 @@ export default function CancelDialog({
       <DialogActions>
         <Button onClick={onClose}>{keepText}</Button>
         <Button variant="contained" color="error" onClick={cancel}
-          disabled={busy || !!previewError || preview === null || (reasonRequired && !reason.trim())}>
+          disabled={busy || !!blocked || !!previewError || preview === null || (reasonRequired && !reason.trim())}>
           {confirmText}
         </Button>
       </DialogActions>

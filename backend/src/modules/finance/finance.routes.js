@@ -79,16 +79,22 @@ router.get('/overview', requirePermission('finance.view'), async (req, res) => {
     craftsman_payments: sumKind('craftsman_payment'),
     expenses: sumKind('expense'),
     old_gold: sumKind('old_gold'),
+    advance_refunds: sumKind('advance_refund'),
+    sales_refunds: sumKind('sale_refund'),
+    supplier_refunds: sumKind('supplier_refund'),
     opening: sumKind('opening'),
     capital_in: sumKind('capital_in'),
     drawings: sumKind('drawing'),
     counts: {
       receipts: countKind('receipt'), supplier_payments: countKind('supplier_payment'),
       craftsman_payments: countKind('craftsman_payment'), expenses: countKind('expense'), old_gold: countKind('old_gold'),
+      advance_refunds: countKind('advance_refund'), sales_refunds: countKind('sale_refund'), supplier_refunds: countKind('supplier_refund'),
     },
   };
-  totals.money_in = totals.receipts;
-  totals.money_out = round2(totals.supplier_payments + totals.craftsman_payments + totals.expenses + totals.old_gold);
+  // Every trading movement, same as the per-day chart: refunds to customers are money out, money back from suppliers is money in.
+  totals.money_in = round2(totals.receipts + totals.supplier_refunds);
+  totals.money_out = round2(totals.supplier_payments + totals.craftsman_payments + totals.expenses + totals.old_gold
+    + totals.sales_refunds + totals.advance_refunds);
   totals.net = round2(totals.money_in - totals.money_out);
 
   const num = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, round2(r[k])])) }));

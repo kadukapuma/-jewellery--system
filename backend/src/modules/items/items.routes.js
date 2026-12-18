@@ -9,7 +9,7 @@ import { writeAudit } from '../../utils/audit.js';
 import { moveToBin, snapshot } from '../../utils/recycleBin.js';
 import { adminApproval } from '../../utils/changeGuard.js';
 import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
-import { ITEM_SELECT, findItem, presentItem } from './items.service.js';
+import { ITEM_SELECT, findItem, presentItem, syncReservedStatus } from './items.service.js';
 
 const router = Router();
 
@@ -41,7 +41,7 @@ const listSchema = z.object({
   search: z.string().trim().max(100).default(''),
   category_id: z.coerce.number().int().positive().optional(),
   karat_id: z.coerce.number().int().positive().optional(),
-  status: z.enum(['in_stock', 'sold', 'with_craftsman', 'inactive', 'all']).default('in_stock'),
+  status: z.enum(['in_stock', 'sold', 'with_craftsman', 'inactive', 'reserved', 'all']).default('in_stock'),
   // available = has pieces in stock, empty = saved but none in stock yet (e.g. to be made by a craftsman)
   stock: z.enum(['any', 'available', 'empty']).default('any'),
   page: z.coerce.number().int().min(0).default(0),
@@ -82,6 +82,16 @@ const MOVEMENT_SELECT = `
   LEFT JOIN purchases p ON sm.ref_table = 'purchases' AND p.id = sm.ref_id
   LEFT JOIN craft_jobs j ON sm.ref_table = 'craft_jobs' AND j.id = sm.ref_id`;
 
+// The open advance orders pieces of an item are kept on.
+async function reservedOrderNo(db, itemId) {
+  const [[o]] = await db.query(
+    `SELECT GROUP_CONCAT(DISTINCT o.order_no ORDER BY o.id SEPARATOR ', ') AS nos FROM advance_order_lines l JOIN advance_orders o ON o.id = l.order_id
+     WHERE l.item_id = ? AND o.status = 'active'`,
+    [itemId],
+  );
+  return o?.nos || 'an advance order';
+}
+
 async function checkCategoryAndKarat(conn, categoryId, karatId) {
   const [[cat]] = await conn.query('SELECT is_active FROM categories WHERE id = ?', [categoryId]);
   if (!cat?.is_active) throw new HttpError(400, 'Choose an active category');
@@ -109,7 +119,7 @@ router.get('/', requirePermission('items.view'), async (req, res) => {
   if (q.category_id) { where.push('i.category_id = ?'); params.push(q.category_id); }
   if (q.karat_id) { where.push('i.karat_id = ?'); params.push(q.karat_id); }
   if (q.status !== 'all') { where.push('i.status = ?'); params.push(q.status); }
-  if (q.stock === 'available') where.push('i.stock_qty > 0');
+  if (q.stock === 'available') where.push('i.stock_qty > i.reserved_qty'); // pieces not kept for customers
   if (q.stock === 'empty') where.push('i.stock_qty = 0');
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -129,7 +139,7 @@ router.get('/summary', requirePermission('items.view'), async (req, res) => {
             COALESCE(SUM(((i.net_weight_g + i.wastage_g) * cp.gram_price + i.making_charge) * i.stock_qty), 0) AS value_now,
             SUM(cp.gram_price IS NULL) AS without_price
      FROM items i LEFT JOIN v_current_gold_prices cp ON cp.karat_id = i.karat_id
-     WHERE i.status = 'in_stock' AND i.stock_qty > 0`,
+     WHERE i.status IN ('in_stock', 'reserved') AND i.stock_qty > 0`,
   );
   res.json({
     item_lines: row.item_lines,
@@ -217,10 +227,15 @@ router.post('/:id/stock', requirePermission('items.adjust_stock'), async (req, r
     if (item.status === 'with_craftsman') throw new HttpError(400, 'This item is with a craftsman. Receive it back first.');
     const change = data.direction === 'in' ? data.qty : -data.qty;
     if (item.stock_qty + change < 0) throw new HttpError(400, `Only ${item.stock_qty} of ${item.item_code} in stock`);
+    // Pieces kept for customers cannot be taken out.
+    if (change < 0 && item.stock_qty + change < item.reserved_qty) {
+      throw new HttpError(400, `Only ${item.stock_qty - item.reserved_qty} of ${item.item_code} can be taken out: ${item.reserved_qty} kept for customers on ${await reservedOrderNo(conn, id)}`);
+    }
 
     // A sold-out line goes back on sale when new stock comes in.
     const status = change > 0 && item.status === 'sold' ? 'in_stock' : item.status;
     await conn.query('UPDATE items SET stock_qty = stock_qty + ?, status = ? WHERE id = ?', [change, status, id]);
+    await syncReservedStatus(conn, id);
     await conn.query(
       `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, reason, note, created_by)
        VALUES (?, 'adjustment', ?, ?, 'items', ?, ?, ?, ?)`,
@@ -252,8 +267,12 @@ router.post('/stock-movements/:id/reverse', requirePermission('items.reverse_sto
     if (item.status === 'with_craftsman') throw new HttpError(400, 'This item is with a craftsman. Receive it back first.');
     const qty = item.stock_qty - m.qty_change;
     if (qty < 0) throw new HttpError(400, `Only ${item.stock_qty} of ${item.item_code} in stock, so this cannot be reversed`);
+    if (qty < item.reserved_qty) {
+      throw new HttpError(400, `${item.reserved_qty} of ${item.item_code} are kept for customers on ${await reservedOrderNo(conn, item.id)}, so this cannot be reversed`);
+    }
     const status = qty > 0 && item.status === 'sold' ? 'in_stock' : item.status;
     await conn.query('UPDATE items SET stock_qty = ?, status = ? WHERE id = ?', [qty, status, item.id]);
+    await syncReservedStatus(conn, item.id);
     await conn.query(
       `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, reason, note, created_by)
        VALUES (?, 'adjustment', ?, ?, 'stock_movements', ?, 'reversal', ?, ?)`,
@@ -303,6 +322,13 @@ router.put('/:id', requirePermission('items.edit'), adminApproval('items.update'
     if (!before) throw new HttpError(404, 'Item not found');
     if (before.status === 'sold') throw new HttpError(400, 'Sold items cannot be changed');
     if (before.status === 'with_craftsman') throw new HttpError(400, 'This item is with a craftsman and cannot be changed');
+    if (before.status === 'reserved') throw new HttpError(400, `Every piece of this item is kept for customers (${await reservedOrderNo(conn, id)}), so it cannot be changed`);
+    if (before.reserved_qty > 0 && data.stock_qty < before.reserved_qty) {
+      throw new HttpError(400, `Stock cannot go below ${before.reserved_qty}: those pieces are kept for customers on ${await reservedOrderNo(conn, id)}`);
+    }
+    if (before.reserved_qty > 0 && data.status === 'inactive') {
+      throw new HttpError(400, `Pieces of this item are kept for customers on ${await reservedOrderNo(conn, id)}, so it cannot be made inactive`);
+    }
     await checkCategoryAndKarat(conn, data.category_id, data.karat_id);
 
     const costPrice = hasPermission(req, 'items.view_cost') ? data.cost_price ?? before.cost_price : before.cost_price;
@@ -315,6 +341,7 @@ router.put('/:id', requirePermission('items.edit'), adminApproval('items.update'
         data.price_min_percent, data.price_max_percent, costPrice, data.stock_qty, data.status, data.description, id],
     );
     await logStock(conn, req, id, data.stock_qty - before.stock_qty, data.net_weight_g);
+    await syncReservedStatus(conn, id);
     const { cost_price: _oldCost, ...oldLogged } = before;
     const { cost_price: _newCost, ...newLogged } = data;
     await writeAudit(conn, req, { action: 'update', table: 'items', recordId: id, oldValues: oldLogged, newValues: newLogged });

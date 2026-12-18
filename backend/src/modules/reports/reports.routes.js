@@ -124,10 +124,24 @@ router.get('/profit', requirePermission('reports.profit'), async (req, res) => {
     [from, to],
   );
   lines.push(...returned);
+  // Advance orders cancelled in the period: the deduction the shop kept is income with no cost.
+  const [kept] = await pool.query(
+    `SELECT NULL AS sale_id, o.order_no AS invoice_no, o.cancel_date AS sale_date, '' AS item_code,
+            CONCAT('Kept on cancelled advance order · ', c.name) AS item_name, 'Advance order deductions' AS category,
+            0 AS qty, 0 AS billed_weight_g, o.deduction AS line_total, 0 AS unit_cost, o.deduction AS revenue, 0 AS cost, 1 AS is_deduction
+     FROM advance_orders o JOIN customers c ON c.id = o.customer_id
+     WHERE o.status = 'cancelled' AND o.deduction > 0 AND o.cancel_date >= ? AND o.cancel_date <= ?
+     ORDER BY o.cancel_date, o.id`,
+    [from, to],
+  );
+  lines.push(...kept);
   const rows = lines.map((l) => {
     const revenue = round2(l.revenue);
     const cost = round2(l.cost);
-    return { ...l, revenue, cost, profit: round2(revenue - cost), no_cost: !l.is_return && cost <= 0, is_return: !!l.is_return };
+    return {
+      ...l, revenue, cost, profit: round2(revenue - cost),
+      no_cost: !l.is_return && !l.is_deduction && cost <= 0, is_return: !!l.is_return, is_deduction: !!l.is_deduction,
+    };
   });
   const byCategory = new Map();
   for (const r of rows) {
@@ -162,7 +176,7 @@ router.get('/stock', requirePermission('reports.stock'), async (req, res) => {
      JOIN categories c ON c.id = i.category_id
      JOIN karats k ON k.id = i.karat_id
      LEFT JOIN v_current_gold_prices cp ON cp.karat_id = i.karat_id
-     WHERE i.status = 'in_stock' AND i.stock_qty > 0
+     WHERE i.status IN ('in_stock', 'reserved') AND i.stock_qty > 0
      GROUP BY c.id, k.id ORDER BY c.name, k.sort_order`,
   );
   const [old] = await pool.query(

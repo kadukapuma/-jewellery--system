@@ -17,6 +17,7 @@ import { calcItemPrice, calcPriceRange, formatWeight } from '../../utils/pricing
 import { PAYMENT_METHODS, todayYmd } from '../../utils/payments';
 import BankAccountPicker from '../../components/BankAccountPicker';
 import { needsBankAccount } from '../../utils/bankAccounts';
+import { freeQty, sellBlock } from '../../utils/stock';
 import { gold, stone } from '../../theme';
 import CustomerPicker from './CustomerPicker';
 import SalesmanPicker from './SalesmanPicker';
@@ -152,13 +153,13 @@ export default function PosPage() {
     try {
       const res = await api.get(`/items/lookup/${encodeURIComponent(code)}`);
       const item = res.data;
-      if (item.status !== 'in_stock' || item.stock_qty < 1) throw new Error(`${item.item_code} is ${item.status === 'sold' ? 'already sold' : 'not in stock'}`);
-      if (item.current_gram_price === null) throw new Error(`No gold price for ${item.karat_name} yet. Update gold prices first.`);
+      const problem = sellBlock(item);
+      if (problem) throw new Error(`${item.item_code}: ${problem}`);
       setCart((prev) => {
         const existing = prev.find((c) => c.item.id === item.id);
         if (existing) {
-          if (existing.qty >= item.stock_qty) {
-            setScanError(`Only ${item.stock_qty} of ${item.item_code} in stock`);
+          if (existing.qty >= freeQty(item)) {
+            setScanError(`Only ${freeQty(item)} of ${item.item_code} free to sell${item.reserved_qty > 0 ? ` (${item.reserved_qty} kept for customers)` : ''}`);
             return prev;
           }
           return prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
@@ -190,7 +191,7 @@ export default function PosPage() {
     const max = calcPriceRange(c.item, c.item.current_gram_price).max;
     return { ...c, discountText, unitPrice: String(round2(max - (Number(discountText) || 0))) };
   }));
-  const setQty = (id, qty) => setCart((prev) => prev.map((c) => (c.item.id === id ? { ...c, qty: Math.max(1, Math.min(c.item.stock_qty, qty || 1)) } : c)));
+  const setQty = (id, qty) => setCart((prev) => prev.map((c) => (c.item.id === id ? { ...c, qty: Math.max(1, Math.min(freeQty(c.item), qty || 1)) } : c)));
   // Typing an amount turns off "Full cash" auto-fill for that row.
   const setPayment = (i, patch) => setPayments((prev) => prev.map((p, j) => (j === i ? { ...p, ...patch, ...('amount' in patch ? { auto: false } : {}) } : p)));
 
@@ -335,9 +336,9 @@ export default function PosPage() {
                     </Typography>
                   </TableCell>
                   <TableCell align="center">
-                    {l.item.stock_qty > 1 ? (
+                    {freeQty(l.item) > 1 ? (
                       <TextField type="number" value={l.qty} onChange={(e) => setQty(l.item.id, Number(e.target.value))}
-                        slotProps={{ htmlInput: { min: 1, max: l.item.stock_qty, style: { textAlign: 'center' } } }} sx={{ width: 64 }} />
+                        slotProps={{ htmlInput: { min: 1, max: freeQty(l.item), style: { textAlign: 'center' } } }} sx={{ width: 64 }} />
                     ) : <Typography variant="body2">1</Typography>}
                   </TableCell>
                   <TableCell align="right">

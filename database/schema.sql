@@ -347,7 +347,8 @@ CREATE TABLE items (
   price_max_percent DECIMAL(7,2) NOT NULL DEFAULT 0,
   cost_price     DECIMAL(14,2) NOT NULL DEFAULT 0,      -- what the shop paid (purchase or gold+labour)
   stock_qty      INT NOT NULL DEFAULT 0,                -- 1 for single pieces, n for biscuits
-  status         ENUM('in_stock','sold','with_craftsman','inactive') NOT NULL DEFAULT 'in_stock',
+  reserved_qty   INT NOT NULL DEFAULT 0,                -- of stock_qty, kept for customers on open advance orders
+  status         ENUM('in_stock','sold','with_craftsman','inactive','reserved') NOT NULL DEFAULT 'in_stock', -- reserved = every piece left is kept for customers (advance orders)
   description    VARCHAR(255) NULL,
   created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -617,6 +618,56 @@ CREATE TABLE old_gold_lines (
   INDEX idx_ogl_receipt (receipt_id)
 );
 
+-- ---------------------------------------------------------------------
+-- 15d. ADVANCE ORDERS - pieces kept for a customer who pays over time (items.status = 'reserved').
+--      Priced at the gold rate of the day they collect; released on a normal bill once fully paid.
+--      Cancelled: the shop may keep a deduction, the rest is refunded or kept as the customer's advance.
+-- ---------------------------------------------------------------------
+CREATE TABLE advance_orders (
+  id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  order_no             VARCHAR(30) NOT NULL UNIQUE,     -- ADV-000001
+  customer_id          INT UNSIGNED NOT NULL,
+  order_date           DATE NOT NULL,
+  promised_date        DATE NULL,                       -- when the customer said they would pay in full
+  notes                VARCHAR(255) NULL,
+  status               ENUM('active','released','cancelled') NOT NULL DEFAULT 'active',
+  sale_id              INT UNSIGNED NULL,               -- the bill the pieces went out on
+  released_date        DATE NULL,
+  cancel_date          DATE NULL,
+  deduction            DECIMAL(14,2) NOT NULL DEFAULT 0,-- kept by the shop when cancelled
+  refund_mode          ENUM('cash','credit') NULL,      -- cash = money given back; credit = customer's advance
+  refund_method        ENUM('cash','card','bank_transfer','cheque') NULL,
+  bank_account_id      INT UNSIGNED NULL,               -- account the refund was paid from (not cash)
+  reference_no         VARCHAR(50) NULL,
+  refund_amount        DECIMAL(14,2) NOT NULL DEFAULT 0,-- money given back (cash book: money out)
+  credited_amount      DECIMAL(14,2) NOT NULL DEFAULT 0,-- left with the shop as the customer's advance
+  cancel_reason        VARCHAR(255) NULL,
+  created_by           INT UNSIGNED NOT NULL,
+  created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_ao_customer     FOREIGN KEY (customer_id)     REFERENCES customers(id),
+  CONSTRAINT fk_ao_sale         FOREIGN KEY (sale_id)         REFERENCES sales(id),
+  CONSTRAINT fk_ao_bank_account FOREIGN KEY (bank_account_id) REFERENCES bank_accounts(id),
+  CONSTRAINT fk_ao_user         FOREIGN KEY (created_by)      REFERENCES users(id),
+  INDEX idx_ao_status (status, order_date),
+  INDEX idx_ao_customer (customer_id)
+);
+
+CREATE TABLE advance_order_lines (
+  id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  order_id             INT UNSIGNED NOT NULL,
+  item_id              INT UNSIGNED NOT NULL,
+  karat_id             INT UNSIGNED NOT NULL,
+  qty                  INT NOT NULL DEFAULT 1,          -- pieces of the item kept on the order
+  price_at_order       DECIMAL(14,2) NOT NULL DEFAULT 0,-- max price of one piece when reserved (information only)
+  gram_price_at_order  DECIMAL(14,2) NOT NULL DEFAULT 0,
+  CONSTRAINT fk_aol_order FOREIGN KEY (order_id) REFERENCES advance_orders(id) ON DELETE CASCADE,
+  CONSTRAINT fk_aol_item  FOREIGN KEY (item_id)  REFERENCES items(id),
+  CONSTRAINT fk_aol_karat FOREIGN KEY (karat_id) REFERENCES karats(id),
+  INDEX idx_aol_order (order_id),
+  INDEX idx_aol_item (item_id)
+);
+
 -- =====================================================================
 -- PAYMENTS & CUSTOMER CREDIT
 --   Every rupee received from a customer is a customer_payments row
@@ -634,9 +685,11 @@ CREATE TABLE customer_payments (
   customer_id          INT UNSIGNED NULL,               -- NULL only for walk-in paid-in-full bills
   sale_id              INT UNSIGNED NULL,               -- set when taken at the counter with this bill
   repair_id            INT UNSIGNED NULL,               -- advance / payment for a customer repair
+  advance_order_id     INT UNSIGNED NULL,               -- payment towards an advance order (items kept aside)
   old_gold_id          INT UNSIGNED NULL,               -- credit for old gold taken in
   payment_date         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   amount               DECIMAL(14,2) NOT NULL,
+  locked_amount        DECIMAL(14,2) NOT NULL DEFAULT 0, -- cancelled advance order: part refunded / kept, never a free advance
   method               ENUM('cash','card','bank_transfer','cheque','old_gold') NOT NULL DEFAULT 'cash', -- old_gold = value of gold taken in, not money
   reference_no         VARCHAR(50) NULL,                -- card slip / cheque no / bank ref
   cheque_date          DATE NULL,
@@ -648,6 +701,7 @@ CREATE TABLE customer_payments (
   CONSTRAINT fk_cp_customer FOREIGN KEY (customer_id) REFERENCES customers(id),
   CONSTRAINT fk_cp_sale     FOREIGN KEY (sale_id)     REFERENCES sales(id),
   CONSTRAINT fk_cp_repair   FOREIGN KEY (repair_id)   REFERENCES repair_orders(id),
+  CONSTRAINT fk_cp_advance_order FOREIGN KEY (advance_order_id) REFERENCES advance_orders(id),
   CONSTRAINT fk_cp_old_gold FOREIGN KEY (old_gold_id) REFERENCES old_gold_receipts(id),
   CONSTRAINT fk_cp_user     FOREIGN KEY (created_by)  REFERENCES users(id),
   CONSTRAINT fk_cp_bank_account FOREIGN KEY (bank_account_id) REFERENCES bank_accounts(id),
@@ -1141,7 +1195,12 @@ INSERT INTO permissions (code, module, action, description, sort_order) VALUES
   ('purchase_returns.create', 'purchase_returns', 'create',  'Send items back to a supplier',               96),
   ('purchase_returns.cancel', 'purchase_returns', 'cancel',  'Cancel a purchase return',                    97),
   ('reports.sales_returns',   'reports',     'sales_returns',    'Sales returns report',                 227),
-  ('reports.purchase_returns','reports',     'purchase_returns', 'Purchase returns report',              228);
+  ('reports.purchase_returns','reports',     'purchase_returns', 'Purchase returns report',              228),
+  ('advance_orders.view',     'advance_orders','view',       'See advance orders (items kept for a customer)', 340),
+  ('advance_orders.create',   'advance_orders','create',     'Keep items for a customer against an advance',   341),
+  ('advance_orders.payment',  'advance_orders','payment',    'Take more payments on an advance order',          342),
+  ('advance_orders.release',  'advance_orders','release',    'Hand over the items on a bill when fully paid',   343),
+  ('advance_orders.cancel',   'advance_orders','cancel',     'Cancel an advance order and refund it',           344);
 
 -- Manager: everything except users, roles, settings and audit
 INSERT INTO role_permissions (role_id, permission_id)
@@ -1161,7 +1220,8 @@ WHERE r.name = 'Cashier'
                  'instalments.view','tags.print',
                  'repairs.view','repairs.create','repairs.deliver',
                  'old_gold.view','old_gold.create',
-                 'sales_returns.view','sales_returns.create');
+                 'sales_returns.view','sales_returns.create',
+                 'advance_orders.view','advance_orders.create','advance_orders.payment','advance_orders.release');
 
 -- Stock Keeper: items, purchases, craftsmen and jobs
 INSERT INTO role_permissions (role_id, permission_id)
@@ -1213,6 +1273,7 @@ INSERT INTO document_sequences (code, prefix) VALUES
   ('OGR',  'OGR-'),   -- old gold receipts
   ('SRT',  'SRT-'),   -- sales returns
   ('PRT',  'PRT-'),   -- purchase returns
+  ('ADV',  'ADV-'),   -- advance orders
   ('SM',   'SM-'),    -- salesmen codes
   ('ITEM', 'JW');     -- item barcodes: JW000001
 
@@ -1280,6 +1341,8 @@ SELECT c.id AS customer_id, c.name, c.phone, c.credit_limit,
                    WHERE p.customer_id = c.id AND p.status = 'active'), 0)
        + COALESCE((SELECT SUM(sr.refund_amount) FROM sales_returns sr
                    WHERE sr.customer_id = c.id AND sr.status = 'active'), 0)
+       + COALESCE((SELECT SUM(ao.refund_amount + ao.deduction) FROM advance_orders ao
+                   WHERE ao.customer_id = c.id AND ao.status = 'cancelled'), 0)
          AS balance
 FROM customers c;
 

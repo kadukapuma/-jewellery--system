@@ -75,12 +75,13 @@ async function salesSection(db, d) {
 async function receiptsSection(db, d) {
   const [rows] = await db.query(
     `SELECT p.id, p.receipt_no, p.payment_date, COALESCE(c.name, 'Walk-in') AS customer, p.method, p.reference_no, p.amount,
-            s.invoice_no, rp.repair_no,
+            s.invoice_no, rp.repair_no, ao.order_no AS advance_order_no,
             (s.id IS NOT NULL AND s.sale_date >= ? AND s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)) AS with_todays_bill
      FROM customer_payments p
      LEFT JOIN customers c ON c.id = p.customer_id
      LEFT JOIN sales s ON s.id = p.sale_id
      LEFT JOIN repair_orders rp ON rp.id = p.repair_id
+     LEFT JOIN advance_orders ao ON ao.id = p.advance_order_id
      WHERE p.status = 'active' AND p.method <> 'old_gold' AND ${ON_DAY('p.payment_date')}
      ORDER BY p.payment_date, p.id`,
     [d, d, d, d],
@@ -269,6 +270,36 @@ async function repairsSection(db, d) {
   };
 }
 
+// Advance orders (pieces kept for a customer) opened, handed over or cancelled on the day.
+// Their money is already in receipts (customer_payments.advance_order_id); refunds are in cash & bank.
+async function advanceOrdersSection(db, d) {
+  const [rows] = await db.query(
+    `SELECT o.id, o.order_no, c.name AS customer, o.status, s.invoice_no, s.total AS sale_total,
+            o.order_date = ? AS opened_today, o.released_date = ? AS released_today, o.cancel_date = ? AS cancelled_today,
+            o.deduction, o.refund_amount, o.credited_amount, o.refund_method,
+            (SELECT GROUP_CONCAT(i.item_code ORDER BY l.id SEPARATOR ', ') FROM advance_order_lines l JOIN items i ON i.id = l.item_id WHERE l.order_id = o.id) AS items
+     FROM advance_orders o JOIN customers c ON c.id = o.customer_id LEFT JOIN sales s ON s.id = o.sale_id
+     WHERE o.order_date = ? OR o.released_date = ? OR o.cancel_date = ?
+     ORDER BY o.id`,
+    [d, d, d, d, d, d],
+  );
+  const list = num2(rows, ['sale_total', 'deduction', 'refund_amount', 'credited_amount'])
+    .map((r) => ({ ...r, opened_today: !!r.opened_today, released_today: !!r.released_today, cancelled_today: !!r.cancelled_today }));
+  const cancelled = list.filter((r) => r.cancelled_today && r.status === 'cancelled');
+  const [[open]] = await db.query("SELECT COUNT(*) AS n FROM advance_orders WHERE status = 'active'");
+  return {
+    totals: {
+      opened: list.filter((r) => r.opened_today).length,
+      released: list.filter((r) => r.released_today && r.status === 'released').length,
+      cancelled: cancelled.length,
+      refunded: round2(sum(cancelled, 'refund_amount')),
+      kept: round2(sum(cancelled, 'deduction')),
+      open_now: Number(open.n),
+    },
+    list,
+  };
+}
+
 // Customers' old gold taken in on the day: bought for cash, kept as credit, or exchanged on a bill.
 async function oldGoldSection(db, d) {
   const [rows] = await db.query(
@@ -321,7 +352,7 @@ async function stockSection(db, d, showCost) {
   );
   const [[inStock]] = await db.query(
     `SELECT COALESCE(SUM(stock_qty), 0) AS pieces, COALESCE(SUM(net_weight_g * stock_qty), 0) AS net_g
-     FROM items WHERE status = 'in_stock' AND stock_qty > 0`,
+     FROM items WHERE status IN ('in_stock', 'reserved') AND stock_qty > 0`, // pieces kept for customers are still the shop's
   );
   const types = num3(byType, ['weight_in_g', 'weight_out_g']).map((r) => ({ ...r, pieces_in: Number(r.pieces_in), pieces_out: Number(r.pieces_out) }));
   return {
@@ -442,6 +473,17 @@ async function profitSection(db, d, expensesTotal) {
     cost += c;
     byCategory.set('Repairs', { label: 'Repairs', pieces: Number(rep.n), revenue: r, cost: c, profit: round2(r - c) });
   }
+  // Advance orders cancelled today: the deduction the shop kept is income with no cost.
+  const [[kept]] = await db.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(deduction), 0) AS amount FROM advance_orders
+     WHERE status = 'cancelled' AND cancel_date = ? AND deduction > 0`,
+    [d],
+  );
+  if (Number(kept.n) > 0) {
+    const r = round2(kept.amount);
+    revenue += r;
+    byCategory.set('Advance order deductions', { label: 'Advance order deductions', pieces: Number(kept.n), revenue: r, cost: 0, profit: r });
+  }
   revenue = round2(revenue);
   cost = round2(cost);
   const gross = round2(revenue - cost);
@@ -464,6 +506,7 @@ export async function buildDaySummary(db, date, { showCost = false } = {}) {
   const expenses = await expensesSection(db, date);
   const craftsmen = await craftsmenSection(db, date);
   const repairs = await repairsSection(db, date);
+  const advanceOrders = await advanceOrdersSection(db, date);
   const oldGold = await oldGoldSection(db, date);
   const stock = await stockSection(db, date, showCost);
   const cash = await cashSection(db, date);
@@ -481,6 +524,6 @@ export async function buildDaySummary(db, date, { showCost = false } = {}) {
       expected_cash: cash.accounts.cash.closing,
       net_profit: profit ? profit.net_profit : null,
     },
-    sales, receipts, purchases, returns, expenses, craftsmen, repairs, old_gold: oldGold, stock, cash, profit,
+    sales, receipts, purchases, returns, expenses, craftsmen, repairs, advance_orders: advanceOrders, old_gold: oldGold, stock, cash, profit,
   };
 }

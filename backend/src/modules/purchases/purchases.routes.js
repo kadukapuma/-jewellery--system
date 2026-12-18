@@ -11,6 +11,7 @@ import { moveToBin, snapshot } from '../../utils/recycleBin.js';
 import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { allocatePayment, applyAdvances, recomputePurchase } from '../supplier-payments/supplier-payments.service.js';
 import { BANK_JOIN_SQL, BANK_LABEL_SQL, bankAccountIdField, resolveBankAccount } from '../../utils/bankAccount.js';
+import { syncReservedStatus } from '../items/items.service.js';
 
 const router = Router();
 
@@ -278,14 +279,14 @@ router.delete('/:id', requirePermission('purchases.delete'), adminApproval('purc
     };
     const stockReturns = [];
     for (const line of purchase.lines) {
-      const [[item]] = await conn.query('SELECT id, stock_qty, status FROM items WHERE id = ? FOR UPDATE', [line.item_id]);
+      const [[item]] = await conn.query('SELECT id, stock_qty, reserved_qty, status FROM items WHERE id = ? FOR UPDATE', [line.item_id]);
       const [[used]] = await conn.query(
         `SELECT (SELECT COUNT(*) FROM sale_lines WHERE item_id = ?) + (SELECT COUNT(*) FROM craft_jobs WHERE item_id = ? OR source_item_id = ?)
                 + (SELECT COUNT(*) FROM purchase_lines WHERE item_id = ? AND purchase_id <> ?) AS n`,
         [item.id, item.id, item.id, item.id, id],
       );
       if (line.created_item) {
-        if (used.n > 0 || item.stock_qty !== line.qty || item.status !== 'in_stock') {
+        if (used.n > 0 || item.stock_qty !== line.qty || item.status !== 'in_stock' || item.reserved_qty > 0) {
           throw new HttpError(400, `${line.item_code} has been sold, changed or used. This purchase cannot be deleted.`);
         }
         bin.items.push(...await snapshot(conn, 'items', 'id = ?', [item.id]));
@@ -296,8 +297,11 @@ router.delete('/:id', requirePermission('purchases.delete'), adminApproval('purc
         await conn.query('DELETE FROM stock_movements WHERE item_id = ?', [item.id]);
         await conn.query('DELETE FROM items WHERE id = ?', [item.id]);
       } else {
-        if (item.stock_qty < line.qty) throw new HttpError(400, `${line.item_code}: not enough stock left to take back.`);
+        if (item.stock_qty - item.reserved_qty < line.qty) {
+          throw new HttpError(400, `${line.item_code}: not enough stock left to take back${item.reserved_qty > 0 ? ` (${item.reserved_qty} kept for customers)` : ''}.`);
+        }
         await conn.query('UPDATE items SET stock_qty = stock_qty - ? WHERE id = ?', [line.qty, item.id]);
+        await syncReservedStatus(conn, item.id);
         await conn.query(
           `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, created_by)
            VALUES (?, 'adjustment', ?, ?, 'purchases', ?, ?)`,

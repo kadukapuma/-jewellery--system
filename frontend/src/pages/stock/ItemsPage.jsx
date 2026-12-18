@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Box, Button, Card, Checkbox, Chip, Grid, IconButton, InputAdornment, LinearProgress, MenuItem, Table, TableBody,
   TableCell, TableContainer, TableHead, TablePagination, TableRow, Tooltip, Typography,
@@ -28,6 +29,7 @@ const STATUS = {
   in_stock: { label: 'In stock', color: 'success' },
   sold: { label: 'Sold', color: 'default' },
   with_craftsman: { label: 'With craftsman', color: 'warning' },
+  reserved: { label: 'Kept for customer', color: 'secondary' },
   inactive: { label: 'Inactive', color: 'default' },
 };
 
@@ -38,6 +40,7 @@ function itemDeleteBlock(i) {
   if (i.source === 'craft') return 'it was made by a craftsman and has job history. Mark it Inactive instead.';
   if (i.source === 'old_gold') return 'it came from old gold taken from a customer. Cancel that old gold receipt instead.';
   if (i.status === 'with_craftsman') return 'it is with a craftsman. Cancel the craft job first.';
+  if (i.reserved_qty > 0) return `${i.reserved_qty} piece(s) are kept for customers on advance order ${i.reserved_order_no}. Cancel that order first.`;
   return null;
 }
 
@@ -239,9 +242,17 @@ export default function ItemsPage() {
                   </TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600, color: i.stock_qty === 0 && i.status === 'in_stock' ? 'error.main' : undefined }}>
                     {i.stock_qty}
+                    {i.reserved_qty > 0 && i.status !== 'reserved' && (
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 400 }}>{i.reserved_qty} kept</Typography>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Chip size="small" variant="outlined" label={STATUS[i.status].label} color={STATUS[i.status].color} />
+                    {i.reserved_qty > 0 && i.reserved_order_no && (
+                      <Typography variant="caption" sx={{ display: 'block' }}>
+                        <RouterLink to={`/advance-orders/${i.reserved_order_id}`}>{i.reserved_order_no}</RouterLink>
+                      </Typography>
+                    )}
                     {i.tag_print_count === 0 && i.status === 'in_stock' && (
                       <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>No tag yet</Typography>
                     )}
@@ -253,7 +264,7 @@ export default function ItemsPage() {
                     {canPrint && (
                       <Tooltip title="Print tag"><IconButton size="small" onClick={() => setPrinting([i])}><LabelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
-                    {can('items.edit') && !['sold', 'with_craftsman'].includes(i.status) && (
+                    {can('items.edit') && !['sold', 'with_craftsman', 'reserved'].includes(i.status) && (
                       <Tooltip title="Edit"><IconButton size="small" onClick={() => setEditing(i)}><EditIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                     {can('items.delete') && <DeleteButton onClick={() => setDeleting(i)} blockedReason={itemDeleteBlock(i)} />}

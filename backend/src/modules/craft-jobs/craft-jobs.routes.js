@@ -13,6 +13,7 @@ import { adminApproval, registered } from '../../utils/changeGuard.js';
 import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { getCurrentPrice } from '../gold-prices/gold-prices.service.js';
 import { goldHeldOfKarat } from '../craftsmen/craftsmen.gold.js';
+import { notFreeReason, syncReservedStatus } from '../items/items.service.js';
 
 const router = Router();
 
@@ -152,7 +153,7 @@ async function lockSavedItem(conn, data) {
   const [[item]] = await conn.query('SELECT * FROM items WHERE id = ? FOR UPDATE', [data.item_id]);
   if (!item) throw new HttpError(400, 'Saved item not found');
   if (data.job_type === 'rework') {
-    if (item.status !== 'in_stock' || item.stock_qty < 1) throw new HttpError(400, `${item.item_code} is not in stock`);
+    if (notFreeReason(item, 1)) throw new HttpError(400, notFreeReason(item, 1));
   } else if (data.job_type === 'make_item' && item.stock_qty === 0) {
     const [[openRework]] = await conn.query(
       "SELECT job_no FROM craft_jobs WHERE item_id = ? AND status = 'issued' AND job_type = 'rework' LIMIT 1",
@@ -200,7 +201,8 @@ router.post('/', requirePermission('craft_jobs.create'), registered('craft_jobs.
     if (data.source_item_id) {
       if (data.source_item_id === saved?.id) throw new HttpError(400, 'The gold cannot come from the item being made');
       const [[src]] = await conn.query('SELECT * FROM items WHERE id = ? FOR UPDATE', [data.source_item_id]);
-      if (!src || src.status !== 'in_stock' || src.stock_qty < 1) throw new HttpError(400, 'The gold item is not in stock');
+      if (!src || !['in_stock', 'reserved'].includes(src.status) || src.stock_qty < 1) throw new HttpError(400, 'The gold item is not in stock');
+      if (notFreeReason(src, 1)) throw new HttpError(400, notFreeReason(src, 1));
       if (src.karat_id !== data.karat_id) throw new HttpError(400, 'The gold item is a different karat from the job');
       // Only the new gold comes from the item; the rest is gold he already has.
       const fromItem = round3(data.issued_weight_g - held);
@@ -227,6 +229,7 @@ router.post('/', requirePermission('craft_jobs.create'), registered('craft_jobs.
         "UPDATE items SET stock_qty = stock_qty - 1, status = IF(stock_qty = 0, 'with_craftsman', status) WHERE id = ?",
         [saved.id],
       );
+      await syncReservedStatus(conn, saved.id);
       await moveStock(conn, req, saved.id, 'craft_issue', -1, -Number(saved.net_weight_g), job.id);
     }
     // make_item: nothing leaves stock and the item stays as it is (pieces already in stock can still be sold).
@@ -237,6 +240,7 @@ router.post('/', requirePermission('craft_jobs.create'), registered('craft_jobs.
         "UPDATE items SET stock_qty = stock_qty - 1, status = IF(stock_qty = 0, 'with_craftsman', status) WHERE id = ?",
         [data.source_item_id],
       );
+      await syncReservedStatus(conn, data.source_item_id);
       await moveStock(conn, req, data.source_item_id, 'craft_issue', -1, -round3(data.issued_weight_g - held), job.id);
     }
     await ledger(conn, req, job, 'issue', data.issued_weight_g, data.issue_date);

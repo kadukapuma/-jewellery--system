@@ -5,6 +5,7 @@
 // Old gold taken as credit / exchange (method 'old_gold') is not money and is left out; old gold bought for cash is money out.
 // A transfer (cash <-> bank, bank <-> bank) is two rows (out of one account, into the other).
 // Returns: money refunded to a customer is money out ('sale_refund'); money a supplier gave back is money in ('supplier_refund').
+// A cancelled advance order: money given back to the customer is money out ('advance_refund').
 const ACCOUNT_OF = (col) => `CASE ${col} WHEN 'cash' THEN 'cash' ELSE 'bank' END`;
 const BANK_OF = (methodCol, idCol) => `CASE ${methodCol} WHEN 'cash' THEN NULL ELSE ${idCol} END`;
 
@@ -29,6 +30,11 @@ export const MONEY_FLOW_SQL = `
          ${BANK_OF('r.refund_method', 'r.bank_account_id')}, -1, r.refund_amount
   FROM sales_returns r LEFT JOIN customers c ON c.id = r.customer_id
   WHERE r.status = 'active' AND r.refund_amount > 0
+  UNION ALL
+  SELECT o.cancel_date, 'advance_refund', o.id, o.order_no, c.name, o.refund_method, ${ACCOUNT_OF('o.refund_method')},
+         ${BANK_OF('o.refund_method', 'o.bank_account_id')}, -1, o.refund_amount
+  FROM advance_orders o JOIN customers c ON c.id = o.customer_id
+  WHERE o.status = 'cancelled' AND o.refund_amount > 0
   UNION ALL
   SELECT r.return_date, 'supplier_refund', r.id, r.return_no, s.name, r.method, ${ACCOUNT_OF('r.method')},
          ${BANK_OF('r.method', 'r.bank_account_id')}, 1, r.received_amount

@@ -12,6 +12,7 @@ import api, { errorMessage, fieldErrors } from '../../api/client';
 import { useNotify } from '../../components/Notify';
 import { formatWeight } from '../../utils/pricing';
 import { todayYmd } from '../../utils/payments';
+import { freeQty } from '../../utils/stock';
 import { gold } from '../../theme';
 import ItemPickerDialog from '../sales/ItemPickerDialog';
 
@@ -27,7 +28,8 @@ const SAVED_ITEM = {
   },
   rework: {
     params: { status: 'in_stock', stock: 'available' },
-    check: (i) => (i.status !== 'in_stock' || i.stock_qty < 1 ? `${i.item_code} is not in stock` : null),
+    check: (i) => (i.status !== 'in_stock' || i.stock_qty < 1 ? `${i.item_code} is not in stock`
+      : !freeQty(i) ? `Every piece of ${i.item_code} is kept for customers on advance order ${i.reserved_order_no || ''}` : null),
     emptyText: 'No pieces in stock match',
   },
 };
@@ -116,9 +118,9 @@ export default function IssueJobDialog({ onClose, onSaved }) {
   };
 
   const findSource = () => findItem(lookup, (item) => {
-    if (item.status !== 'in_stock' || item.stock_qty < 1) {
+    if (item.status !== 'in_stock' || item.stock_qty < 1 || !freeQty(item)) {
       setSourceItem(null);
-      setErrors((e) => ({ ...e, source: `${item.item_code} is not in stock` }));
+      setErrors((e) => ({ ...e, source: freeQty(item) || item.status !== 'in_stock' ? `${item.item_code} is not in stock` : `${item.item_code}: every piece is kept for customers` }));
       return;
     }
     if (savedItem && item.karat_id !== savedItem.karat_id) {
@@ -380,7 +382,7 @@ export default function IssueJobDialog({ onClose, onSaved }) {
           single
           title={rework ? 'Select our piece to repair' : 'Select the saved item to make'}
           params={SAVED_ITEM[jobType].params}
-          canPick={(i) => !SAVED_ITEM[jobType].check(i)}
+          pickBlock={SAVED_ITEM[jobType].check}
           emptyText={SAVED_ITEM[jobType].emptyText}
           onClose={() => setPicking(false)}
           onAdd={([item]) => { setPicking(false); chooseSaved(item); }}

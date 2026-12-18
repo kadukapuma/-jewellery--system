@@ -16,8 +16,11 @@ import { assertDayOpen } from '../../utils/dayLock.js';
 import { cancelReason, grams, money, runCancel, sendCancel } from '../../utils/cancelEffects.js';
 import { nextDocumentNumber } from '../../utils/sequences.js';
 import { BANK_JOIN_SQL, BANK_LABEL_SQL, bankAccountIdField, resolveBankAccount } from '../../utils/bankAccount.js';
-import { allocateCustomerPayment, applyCustomerAdvances, recomputeSale } from '../customer-payments/customer-payments.service.js';
+import {
+  FREE_ADVANCE_WHERE, FREE_AMOUNT_SQL, allocateCustomerPayment, applyCustomerAdvances, recomputeSale,
+} from '../customer-payments/customer-payments.service.js';
 import { lineReturnValue, lineReturnWeight, saleLineValue, settleReturn, splitExcess } from '../../services/returns.js';
+import { syncReservedStatus } from '../items/items.service.js';
 
 const router = Router();
 
@@ -328,11 +331,12 @@ router.post('/:id/cancel', requirePermission('sales_returns.cancel'), registered
       [id],
     );
     for (const l of lines) {
-      const [[item]] = await conn.query('SELECT stock_qty, status FROM items WHERE id = ? FOR UPDATE', [l.item_id]);
-      if (item.status !== 'in_stock' || item.stock_qty < l.qty) {
+      const [[item]] = await conn.query('SELECT stock_qty, reserved_qty, status FROM items WHERE id = ? FOR UPDATE', [l.item_id]);
+      if (!['in_stock', 'reserved'].includes(item.status) || item.stock_qty - item.reserved_qty < l.qty) {
         throw new HttpError(400, `${l.item_code} is no longer in stock (sold again or moved), so this return cannot be cancelled`);
       }
       await conn.query("UPDATE items SET stock_qty = stock_qty - ?, status = IF(stock_qty = 0, 'sold', status) WHERE id = ?", [l.qty, l.item_id]);
+      await syncReservedStatus(conn, l.item_id);
       await conn.query(
         `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, note, created_by)
          VALUES (?, 'sale_return', ?, ?, 'sales', ?, ?, ?)`,
@@ -347,10 +351,9 @@ router.post('/:id/cancel', requirePermission('sales_returns.cancel'), registered
     // Money kept as an advance on this return goes back onto this bill first.
     if (sale.customer_id) {
       const [payments] = await conn.query(
-        `SELECT p.id, p.amount - COALESCE((SELECT SUM(a.amount) FROM customer_payment_allocations a WHERE a.payment_id = p.id), 0) AS unallocated
+        `SELECT p.id, ${FREE_AMOUNT_SQL('p')} AS unallocated
          FROM customer_payments p
-         WHERE p.customer_id = ? AND p.status = 'active'
-           AND (p.repair_id IS NULL OR EXISTS (SELECT 1 FROM repair_orders ro WHERE ro.id = p.repair_id AND ro.status = 'cancelled'))
+         WHERE p.customer_id = ? AND ${FREE_ADVANCE_WHERE('p')}
          HAVING unallocated > 0 ORDER BY p.payment_date, p.id`,
         [sale.customer_id],
       );

@@ -12,6 +12,7 @@ export const MODULE_UI = {
   supplier_payments: { partyLabel: 'Supplier', methodLabel: 'Method' },
   craftsman_payments: { partyLabel: 'Craftsman', methodLabel: 'Method' },
   repairs: { partyLabel: 'Customer', methodLabel: 'Today', link: (r) => `/repairs/${r.id}` },
+  advance_orders: { partyLabel: 'Customer', methodLabel: 'Today', link: (r) => `/advance-orders/${r.id}` },
   craft_jobs: { partyLabel: 'Craftsman', methodLabel: 'Today' },
   expenses: { partyLabel: 'Paid to', methodLabel: 'Method' },
   cash_entries: { partyLabel: 'Entry type', methodLabel: 'Account' },
@@ -20,7 +21,7 @@ export const MODULE_UI = {
 // Everyone who can see at least one module can open the page.
 export const TODAY_PERMS = [
   'sales.view', 'sales_returns.view', 'purchase_returns.view', 'customer_payments.view', 'old_gold.view', 'purchases.view', 'supplier_payments.view',
-  'craftsman_account.view', 'repairs.view', 'craft_jobs.view', 'expenses.view', 'finance.view',
+  'craftsman_account.view', 'repairs.view', 'advance_orders.view', 'craft_jobs.view', 'expenses.view', 'finance.view',
 ];
 
 const VALUE_LABELS = {
@@ -28,9 +29,9 @@ const VALUE_LABELS = {
   ...ACCOUNTS,
   unpaid: 'Unpaid', partial: 'Part paid', paid: 'Paid',
   credit: 'Credit', exchange: 'Exchange', balance: 'Off balance',
-  received: 'Received', delivered: 'Delivered', issued: 'Issued', completed: 'Completed',
+  received: 'Received', delivered: 'Delivered', issued: 'Issued', completed: 'Completed', opened: 'Opened', released: 'Handed over',
   active: 'Active', cancelled: 'Cancelled', ready: 'Ready', with_craftsman: 'With craftsman',
 };
 export const valueLabel = (v) => VALUE_LABELS[v] || CASH_ENTRY_TYPES[v]?.label || v || '—';
 
-export const STATUS_COLORS = { cancelled: 'error', delivered: 'success', completed: 'success', ready: 'info', with_craftsman: 'warning' };
+export const STATUS_COLORS = { cancelled: 'error', delivered: 'success', completed: 'success', released: 'success', ready: 'info', with_craftsman: 'warning' };

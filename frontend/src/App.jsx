@@ -36,6 +36,9 @@ import CustomerPaymentsPage from './pages/sales/CustomerPaymentsPage';
 import SalesReturnsPage from './pages/sales/SalesReturnsPage';
 import SalesReturnFormPage from './pages/sales/SalesReturnFormPage';
 import SalesReturnDetailPage from './pages/sales/SalesReturnDetailPage';
+import AdvanceOrdersPage from './pages/sales/AdvanceOrdersPage';
+import AdvanceOrderPage from './pages/sales/AdvanceOrderPage';
+import AdvanceReceiptPage from './pages/sales/AdvanceReceiptPage';
 import SettingsPage from './pages/admin/SettingsPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import FinanceOverviewPage from './pages/finance/FinanceOverviewPage';
@@ -83,6 +86,9 @@ export default function App() {
           <Route path="sales/:id/return" element={<RequirePermission perm="sales_returns.create"><SalesReturnFormPage /></RequirePermission>} />
           <Route path="sales-returns" element={<RequirePermission perm="sales_returns.view"><SalesReturnsPage /></RequirePermission>} />
           <Route path="sales-returns/:id" element={<RequirePermission perm="sales_returns.view"><SalesReturnDetailPage /></RequirePermission>} />
+          <Route path="advance-orders" element={<RequirePermission perm="advance_orders.view"><AdvanceOrdersPage /></RequirePermission>} />
+          <Route path="advance-orders/:id" element={<RequirePermission perm="advance_orders.view"><AdvanceOrderPage /></RequirePermission>} />
+          <Route path="advance-orders/:id/receipts/:paymentId" element={<RequirePermission perm="advance_orders.view"><AdvanceReceiptPage /></RequirePermission>} />
           <Route path="customers" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
           <Route path="salesmen" element={<RequirePermission perm="salesmen.view"><SalesmenPage /></RequirePermission>} />
           <Route path="customer-payments" element={<RequirePermission perm="customer_payments.view"><CustomerPaymentsPage /></RequirePermission>} />

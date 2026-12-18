@@ -27,6 +27,7 @@ export const RECORD_TYPES = {
   purchase: { table: 'purchases', module: 'purchases', number: 'purchase_no', date: 'purchase_date', editable: true, noCancel: true },
   craft_job: { table: 'craft_jobs', module: 'craft_jobs', number: 'job_no', date: 'issue_date', editable: false },
   repair: { table: 'repair_orders', module: 'repairs', number: 'repair_no', date: 'received_date', editable: false, forceCancel: true },
+  advance_order: { table: 'advance_orders', module: 'advance_orders', number: 'order_no', date: 'order_date', editable: false, forceCancel: true },
 };
 
 export function recordType(type) {
@@ -106,6 +107,12 @@ async function clearDependents(type, row, req) {
     const [pays] = await pool.query("SELECT id FROM customer_payments WHERE repair_id = ? AND status <> 'cancelled'", [row.id]);
     for (const p of pays) await cancel('customer_payment', p.id, req);
   }
+  if (type === 'advance_order') {
+    // The money no longer counts as refunded / kept, so its receipts can be cancelled with it.
+    await pool.query('UPDATE customer_payments SET locked_amount = 0 WHERE advance_order_id = ?', [row.id]);
+    const [pays] = await pool.query("SELECT id FROM customer_payments WHERE advance_order_id = ? AND status <> 'cancelled'", [row.id]);
+    for (const p of pays) await cancel('customer_payment', p.id, req);
+  }
   if (type === 'craft_job') {
     const [pays] = await pool.query('SELECT id FROM craftsman_payments WHERE craft_job_id = ?', [row.id]);
     for (const p of pays) await removeInside('craftsman_payment', p.id, req);
@@ -145,8 +152,8 @@ const FORCE_DELETE = {
                 + (SELECT COUNT(*) FROM purchase_lines WHERE item_id = ?) + (SELECT COUNT(*) FROM old_gold_lines WHERE item_id = ?) AS n`,
         [l.item_id, l.item_id, l.item_id, l.item_id, l.item_id],
       );
-      const [[item]] = await pool.query('SELECT stock_qty, status FROM items WHERE id = ?', [l.item_id]);
-      if (item && !used.n && item.status === 'in_stock' && Number(item.stock_qty) === Number(l.qty)) {
+      const [[item]] = await pool.query('SELECT stock_qty, reserved_qty, status FROM items WHERE id = ?', [l.item_id]);
+      if (item && !used.n && item.status === 'in_stock' && !Number(item.reserved_qty) && Number(item.stock_qty) === Number(l.qty)) {
         await pool.query('DELETE FROM tag_print_logs WHERE item_id = ?', [l.item_id]);
         await pool.query('DELETE FROM stock_movements WHERE item_id = ?', [l.item_id]);
         await pool.query('DELETE FROM items WHERE id = ?', [l.item_id]);

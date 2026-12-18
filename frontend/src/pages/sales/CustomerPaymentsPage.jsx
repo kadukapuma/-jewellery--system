@@ -9,6 +9,7 @@ import Dialog from '../../components/Dialog';
 import TextField from '../../components/TextField';
 import AddIcon from '@mui/icons-material/Add';
 import CancelIcon from '@mui/icons-material/CancelOutlined';
+import ReceiptIcon from '@mui/icons-material/ReceiptLongOutlined';
 import api, { errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotify } from '../../components/Notify';
@@ -120,19 +121,23 @@ export default function CustomerPaymentsPage() {
                   <TableCell sx={{ fontWeight: 600 }}>
                     {p.receipt_no}
                     {p.counter_invoice_no && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>with {p.counter_invoice_no}</Typography>}
+                    {p.advance_order_no && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>for advance order {p.advance_order_no}</Typography>}
                   </TableCell>
                   <TableCell>{p.customer_name || <Typography variant="body2" color="text.secondary">Walk-in</Typography>}</TableCell>
                   <TableCell>{methodWithAccount(METHOD_LABELS[p.method], p)}</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(p.amount)}</TableCell>
-                  <TableCell align="right">{p.status === 'active' && p.unallocated > 0 ? formatMoney(p.unallocated) : '—'}</TableCell>
+                  <TableCell align="right">{p.status === 'active' && p.unallocated > 0 ? (p.advance_order_status === 'active' ? `on ${p.advance_order_no}` : formatMoney(p.unallocated)) : '—'}</TableCell>
                   <TableCell>{p.status === 'cancelled' ? <Chip size="small" label="Cancelled" /> : <Chip size="small" color="success" variant="outlined" label="Active" />}</TableCell>
                   <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                    {p.advance_order_id && can('advance_orders.view') && (
+                      <Tooltip title="Print receipt"><IconButton size="small" onClick={() => navigate(`/advance-orders/${p.advance_order_id}/receipts/${p.id}`)}><ReceiptIcon fontSize="small" /></IconButton></Tooltip>
+                    )}
                     {can('customer_payments.cancel') && p.status === 'active' && !p.sale_id && !onReportingDb && (
                       <Tooltip title="Cancel receipt"><IconButton size="small" onClick={() => setCancelling(p)}><CancelIcon fontSize="small" /></IconButton></Tooltip>
                     )}
                     <RecordActions record={p} label={p.receipt_no} url={`/customer-payments/${p.id}`} module="customer_payments"
                       fields={[{ name: 'reference_no', label: 'Reference no.' }, { name: 'cheque_date', label: 'Cheque date', type: 'date' }, { name: 'notes', label: 'Notes' }]} onDone={() => { setExpanded(null); load(); }}
-                      reportingType="customer_payment" onReportingEdit={p.repair_id || p.old_gold_id ? undefined : () => setEditing(p)} />
+                      reportingType="customer_payment" onReportingEdit={p.repair_id || p.old_gold_id || p.advance_order_id ? undefined : () => setEditing(p)} />
                   </TableCell>
                 </TableRow>,
                 expanded?.id === p.id && (

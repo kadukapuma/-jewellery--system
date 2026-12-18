@@ -55,10 +55,10 @@ export default function CustomerStatementDialog({ customerId, onClose, onReceive
                   </TableRow>
                 )}
                 {pageRows.map((e) => (
-                  <TableRow key={`${e.type}-${e.id}`} hover onClick={e.type === 'sale' ? () => navigate(`/sales/${e.id}`) : e.type === 'repair' ? () => navigate(`/repairs/${e.id}`) : ['return', 'refund'].includes(e.type) ? () => navigate(`/sales-returns/${e.id}`) : undefined}
-                    sx={{ cursor: ['sale', 'repair', 'return', 'refund'].includes(e.type) ? 'pointer' : 'default' }}>
+                  <TableRow key={`${e.type}-${e.id}`} hover onClick={e.type === 'sale' ? () => navigate(`/sales/${e.id}`) : e.type === 'repair' ? () => navigate(`/repairs/${e.id}`) : ['return', 'refund'].includes(e.type) ? () => navigate(`/sales-returns/${e.id}`) : ['advance_refund', 'advance_kept'].includes(e.type) ? () => navigate(`/advance-orders/${e.id}`) : undefined}
+                    sx={{ cursor: ['sale', 'repair', 'return', 'refund', 'advance_refund', 'advance_kept'].includes(e.type) ? 'pointer' : 'default' }}>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(e.date)}</TableCell>
-                    <TableCell>{e.ref}{{ repair: ' · Repair', return: ' · Return', refund: ' · Refund' }[e.type] || ''}</TableCell>
+                    <TableCell>{e.ref}{{ repair: ' · Repair', return: ' · Return', refund: ' · Refund', advance_refund: ' · Advance refunded', advance_kept: ' · Deduction kept' }[e.type] || ''}</TableCell>
                     <TableCell align="right">{e.amount > 0 ? formatMoney(e.amount) : ''}</TableCell>
                     <TableCell align="right">{e.amount < 0 ? formatMoney(-e.amount) : ''}</TableCell>
                     <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(e.balance)}</TableCell>

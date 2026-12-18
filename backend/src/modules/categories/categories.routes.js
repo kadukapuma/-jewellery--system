@@ -36,7 +36,7 @@ router.get('/', requirePermission('categories.view', 'items.view'), async (req, 
   const [rows] = await pool.query(
     `SELECT c.*,
             (SELECT COUNT(*) FROM items i WHERE i.category_id = c.id) AS item_count,
-            (SELECT COALESCE(SUM(i.stock_qty), 0) FROM items i WHERE i.category_id = c.id AND i.status = 'in_stock') AS in_stock_qty
+            (SELECT COALESCE(SUM(i.stock_qty), 0) FROM items i WHERE i.category_id = c.id AND i.status IN ('in_stock', 'reserved')) AS in_stock_qty
      FROM categories c ORDER BY c.name`,
   );
   res.json(rows.map((r) => ({ ...toCategory(r), in_stock_qty: Number(r.in_stock_qty) })));

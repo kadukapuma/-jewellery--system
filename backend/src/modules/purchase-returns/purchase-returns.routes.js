@@ -18,6 +18,7 @@ import { nextDocumentNumber } from '../../utils/sequences.js';
 import { BANK_JOIN_SQL, BANK_LABEL_SQL, bankAccountIdField, resolveBankAccount } from '../../utils/bankAccount.js';
 import { allocatePayment, applyAdvances, recomputePurchase } from '../supplier-payments/supplier-payments.service.js';
 import { lineReturnValue, lineReturnWeight, settleReturn, splitExcess } from '../../services/returns.js';
+import { syncReservedStatus } from '../items/items.service.js';
 
 const router = Router();
 
@@ -213,9 +214,10 @@ router.post('/', requirePermission('purchase_returns.create'), registered('purch
           ? `${line.item_code}: only ${line.not_returned_qty} can go back`
           : `${line.item_code} has already been sent back`);
       }
-      const [[item]] = await conn.query('SELECT stock_qty, status FROM items WHERE id = ? FOR UPDATE', [line.item_id]);
-      if (item.status !== 'in_stock' || item.stock_qty < want.qty) {
-        throw new HttpError(400, `${line.item_code}: only ${item.status === 'in_stock' ? item.stock_qty : 0} in stock now, so ${want.qty} cannot go back`);
+      const [[item]] = await conn.query('SELECT stock_qty, reserved_qty, status FROM items WHERE id = ? FOR UPDATE', [line.item_id]);
+      const free = ['in_stock', 'reserved'].includes(item.status) ? Math.max(0, item.stock_qty - item.reserved_qty) : 0;
+      if (free < want.qty) {
+        throw new HttpError(400, `${line.item_code}: only ${free} free in stock now${item.reserved_qty > 0 ? ` (${item.reserved_qty} kept for customers)` : ''}, so ${want.qty} cannot go back`);
       }
       const base = { lineQty: line.qty, qty: want.qty, returnedQty: line.returned_qty };
       lines.push({
@@ -261,6 +263,7 @@ router.post('/', requirePermission('purchase_returns.create'), registered('purch
         [returnId, l.line.purchase_line_id, l.line.item_id, l.line.karat_id, l.qty, l.weight_g, l.amount],
       );
       await conn.query("UPDATE items SET stock_qty = stock_qty - ?, status = IF(stock_qty = 0, 'inactive', status) WHERE id = ?", [l.qty, l.line.item_id]);
+      await syncReservedStatus(conn, l.line.item_id);
       await conn.query(
         `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, note, created_by)
          VALUES (?, 'purchase_return', ?, ?, 'purchases', ?, ?, ?)`,
