@@ -80,6 +80,21 @@ async function cancel(type, id, req) {
   }
 }
 
+// A bill or purchase with active returns cannot be cancelled: the returns are cancelled first
+// (their stock and money reversed), then go with the record.
+const RETURNS_OF = {
+  sale: { table: 'sales_returns', column: 'sale_id', handler: 'sales_returns.cancel' },
+  purchase: { table: 'purchase_returns', column: 'purchase_id', handler: 'purchase_returns.cancel' },
+};
+async function cancelReturns(type, id, req) {
+  const r = RETURNS_OF[type];
+  if (!r) return;
+  const [rows] = await pool.query(`SELECT id FROM ${q(r.table)} WHERE ${q(r.column)} = ? AND status = 'active' ORDER BY id DESC`, [id]);
+  for (const row of rows) {
+    await runHandler(r.handler, req, { params: { id: String(row.id) }, body: { reason: REMOVED_REASON } });
+  }
+}
+
 // Records that must go (or be cancelled) before this one can be deleted.
 async function clearDependents(type, row, req) {
   if (type === 'sale') {
@@ -120,6 +135,8 @@ const FORCE_DELETE = {
       [id],
     );
     await pool.query('DELETE FROM supplier_payment_allocations WHERE purchase_id = ?', [id]);
+    await pool.query('DELETE rl FROM purchase_return_lines rl JOIN purchase_returns r ON r.id = rl.return_id WHERE r.purchase_id = ?', [id]);
+    await pool.query('DELETE FROM purchase_returns WHERE purchase_id = ?', [id]);
     await pool.query('DELETE FROM purchase_lines WHERE purchase_id = ?', [id]);
     for (const l of lines.filter((x) => x.created_item)) {
       // An item this purchase brought in that nothing else has touched goes with it.
@@ -151,6 +168,7 @@ async function removeInside(type, id, req, { allowForce = true } = {}) {
   const row = await findRow(t.table, id);
   if (!row) return;
   try {
+    await cancelReturns(type, id, req);
     await cancel(type, id, req);
     await clearDependents(type, row, req);
     await runHandler(`${t.module}.delete`, req, { params: { id: String(id) } });

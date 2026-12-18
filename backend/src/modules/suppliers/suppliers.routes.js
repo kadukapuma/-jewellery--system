@@ -61,8 +61,14 @@ router.get('/:id/statement', requirePermission('suppliers.view', 'supplier_payme
      SELECT 'payment', sp.id, sp.payment_no, CONCAT(sp.method, IFNULL(CONCAT(' · ', sp.reference_no), '')), sp.payment_date,
             -sp.amount, sp.created_at
      FROM supplier_payments sp WHERE sp.supplier_id = ? AND sp.status = 'active'
+     UNION ALL
+     SELECT 'return', r.id, r.return_no, p.purchase_no, r.return_date, -r.total_amount, r.created_at
+     FROM purchase_returns r JOIN purchases p ON p.id = r.purchase_id WHERE r.supplier_id = ? AND r.status = 'active'
+     UNION ALL
+     SELECT 'refund', r.id, r.return_no, CONCAT(r.method, IFNULL(CONCAT(' · ', r.reference_no), '')), r.return_date, r.received_amount, r.created_at
+     FROM purchase_returns r WHERE r.supplier_id = ? AND r.status = 'active' AND r.received_amount > 0
      ORDER BY date, created_at`,
-    [supplier.id, supplier.id],
+    [supplier.id, supplier.id, supplier.id, supplier.id],
   );
   let running = Number(supplier.opening_balance);
   const entries = rows.map((r) => {

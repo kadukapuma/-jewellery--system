@@ -66,12 +66,21 @@ router.get('/sales', requirePermission('reports.sales'), async (req, res) => {
     range,
   );
 
+  // Items brought back in the period (whatever day they were sold): they come off the period's sales.
+  const [[returns]] = await pool.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(r.total), 0) AS amount, COALESCE(SUM(r.refund_amount), 0) AS refunded
+     FROM sales_returns r WHERE r.status = 'active' AND r.return_date >= ? AND r.return_date < DATE_ADD(?, INTERVAL 1 DAY)`,
+    range,
+  );
+
   const num = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, Number(r[k])])) }));
   res.json({
     from, to,
     totals: {
       bills: totals.bills, cancelled: totals.cancelled, subtotal: round2(totals.subtotal), discount: round2(totals.discount),
       total: round2(totals.total), on_credit: round2(totals.on_credit),
+      returns: Number(returns.n), returns_amount: round2(returns.amount), refunded: round2(returns.refunded),
+      net_sales: round2(totals.total - returns.amount),
       pieces: Number(weights.pieces), net_g: round3(weights.net_g), wastage_g: round3(weights.wastage_g), billed_g: round3(weights.billed_g),
       gold_value: round2(weights.gold_value), making: round2(weights.making),
     },
@@ -100,10 +109,25 @@ router.get('/profit', requirePermission('reports.profit'), async (req, res) => {
      ORDER BY s.sale_date, s.id, sl.id`,
     [from, to],
   );
+  // Pieces brought back in the period: their revenue and cost come off (any deduction kept stays as revenue).
+  const [returned] = await pool.query(
+    `SELECT r.sale_id, r.return_no AS invoice_no, r.return_date AS sale_date, i.item_code, i.name AS item_name, c.name AS category,
+            -rl.qty AS qty, -rl.billed_weight_g AS billed_weight_g, -rl.amount AS line_total, rl.unit_cost,
+            -rl.amount * r.total / NULLIF(r.gross_amount, 0) AS revenue,
+            -rl.unit_cost * rl.qty AS cost, 1 AS is_return
+     FROM sales_return_lines rl
+     JOIN sales_returns r ON r.id = rl.return_id
+     JOIN items i ON i.id = rl.item_id
+     JOIN categories c ON c.id = i.category_id
+     WHERE r.status = 'active' AND r.return_date >= ? AND r.return_date < DATE_ADD(?, INTERVAL 1 DAY)
+     ORDER BY r.return_date, r.id, rl.id`,
+    [from, to],
+  );
+  lines.push(...returned);
   const rows = lines.map((l) => {
     const revenue = round2(l.revenue);
     const cost = round2(l.cost);
-    return { ...l, revenue, cost, profit: round2(revenue - cost), no_cost: cost <= 0 };
+    return { ...l, revenue, cost, profit: round2(revenue - cost), no_cost: !l.is_return && cost <= 0, is_return: !!l.is_return };
   });
   const byCategory = new Map();
   for (const r of rows) {
@@ -194,6 +218,205 @@ router.get('/wastage', requirePermission('reports.wastage'), async (req, res) =>
     totals: { jobs: jobs.length, issued_g: round3(issued), wastage_g: round3(wastage), wastage_percent: pct(wastage, issued) },
     by_craftsman: rows,
     jobs: jobs.map((j) => ({ ...j, wastage_percent: pct(j.wastage_g, j.issued_weight_g) })),
+  });
+});
+
+const returnsRangeSchema = z
+  .object({
+    from: dateSchema,
+    to: dateSchema,
+    customer_id: z.coerce.number().int().positive().optional().or(z.literal('').transform(() => undefined)),
+    supplier_id: z.coerce.number().int().positive().optional().or(z.literal('').transform(() => undefined)),
+  })
+  .refine((r) => r.from <= r.to, { message: '"From" must be before "To"', path: ['to'] });
+
+// Items customers brought back in the period (active returns), with what was refunded or kept as an advance.
+router.get('/sales-returns', requirePermission('reports.sales_returns'), async (req, res) => {
+  const { from, to, customer_id: customerId } = returnsRangeSchema.parse(req.query);
+  const where = ["r.status = 'active'", 'r.return_date >= ?', 'r.return_date < DATE_ADD(?, INTERVAL 1 DAY)'];
+  const params = [from, to];
+  if (customerId) { where.push('r.customer_id = ?'); params.push(customerId); }
+  const W = where.join(' AND ');
+
+  const [[totals]] = await pool.query(
+    `SELECT COUNT(*) AS returns, COALESCE(SUM(r.gross_amount), 0) AS gross, COALESCE(SUM(r.deduction), 0) AS deductions,
+            COALESCE(SUM(r.total), 0) AS total, COALESCE(SUM(r.refund_amount), 0) AS refunded,
+            COALESCE(SUM(r.credited_amount), 0) AS credited,
+            COALESCE(SUM(r.total - r.refund_amount - r.credited_amount), 0) AS off_balance,
+            COUNT(DISTINCT r.sale_id) AS bills
+     FROM sales_returns r WHERE ${W}`,
+    params,
+  );
+  const [[weights]] = await pool.query(
+    `SELECT COALESCE(SUM(rl.qty), 0) AS pieces, COALESCE(SUM(rl.net_weight_g), 0) AS net_g, COALESCE(SUM(rl.billed_weight_g), 0) AS billed_g
+     FROM sales_return_lines rl JOIN sales_returns r ON r.id = rl.return_id WHERE ${W}`,
+    params,
+  );
+  const [[cancelled]] = await pool.query(
+    `SELECT COUNT(*) AS n FROM sales_returns r
+     WHERE r.status = 'cancelled' AND r.return_date >= ? AND r.return_date < DATE_ADD(?, INTERVAL 1 DAY)${customerId ? ' AND r.customer_id = ?' : ''}`,
+    customerId ? [from, to, customerId] : [from, to],
+  );
+  // Sales in the same period, to show returns as a share of sales.
+  const [[sold]] = await pool.query(
+    `SELECT COALESCE(SUM(s.total), 0) AS total FROM sales s
+     WHERE s.status = 'completed' AND ${IN_RANGE}${customerId ? ' AND s.customer_id = ?' : ''}`,
+    customerId ? [from, to, customerId] : [from, to],
+  );
+  const [byDay] = await pool.query(
+    `SELECT DATE(r.return_date) AS day, COUNT(*) AS returns, SUM(r.total) AS total
+     FROM sales_returns r WHERE ${W} GROUP BY DATE(r.return_date) ORDER BY day`,
+    params,
+  );
+  const [byCategory] = await pool.query(
+    `SELECT c.name AS label, SUM(rl.qty) AS pieces, SUM(rl.net_weight_g) AS weight_g, SUM(rl.amount) AS amount
+     FROM sales_return_lines rl JOIN sales_returns r ON r.id = rl.return_id JOIN items i ON i.id = rl.item_id JOIN categories c ON c.id = i.category_id
+     WHERE ${W} GROUP BY c.id ORDER BY amount DESC`,
+    params,
+  );
+  const [byKarat] = await pool.query(
+    `SELECT k.name AS label, SUM(rl.qty) AS pieces, SUM(rl.net_weight_g) AS weight_g, SUM(rl.amount) AS amount
+     FROM sales_return_lines rl JOIN sales_returns r ON r.id = rl.return_id JOIN karats k ON k.id = rl.karat_id
+     WHERE ${W} GROUP BY k.id ORDER BY amount DESC`,
+    params,
+  );
+  const [byReason] = await pool.query(
+    `SELECT COALESCE(NULLIF(TRIM(r.reason), ''), 'No reason') AS label, COUNT(*) AS returns, SUM(r.total) AS amount
+     FROM sales_returns r WHERE ${W} GROUP BY label ORDER BY amount DESC`,
+    params,
+  );
+  const [byCustomer] = await pool.query(
+    `SELECT COALESCE(c.name, 'Walk-in') AS label, COUNT(*) AS returns, SUM(r.total) AS amount,
+            SUM(r.refund_amount) AS refunded, SUM(r.credited_amount) AS credited
+     FROM sales_returns r LEFT JOIN customers c ON c.id = r.customer_id
+     WHERE ${W} GROUP BY r.customer_id, c.name ORDER BY amount DESC`,
+    params,
+  );
+  const [lines] = await pool.query(
+    `SELECT rl.id, r.id AS return_id, r.return_no, r.return_date, r.sale_id, s.invoice_no, s.sale_date,
+            COALESCE(c.name, 'Walk-in') AS customer, i.item_code, i.name AS item_name, cat.name AS category, k.name AS karat,
+            rl.qty, rl.net_weight_g, rl.amount, r.refund_mode, r.refund_method, r.reason, u.name AS taken_by
+     FROM sales_return_lines rl
+     JOIN sales_returns r ON r.id = rl.return_id
+     JOIN sales s ON s.id = r.sale_id
+     LEFT JOIN customers c ON c.id = r.customer_id
+     JOIN items i ON i.id = rl.item_id
+     JOIN categories cat ON cat.id = i.category_id
+     JOIN karats k ON k.id = rl.karat_id
+     JOIN users u ON u.id = r.created_by
+     WHERE ${W} ORDER BY r.return_date, r.id, rl.id`,
+    params,
+  );
+
+  const num = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, Number(r[k] || 0)])) }));
+  const total = round2(totals.total);
+  res.json({
+    from, to,
+    totals: {
+      returns: Number(totals.returns), bills: Number(totals.bills), cancelled: Number(cancelled.n),
+      gross: round2(totals.gross), deductions: round2(totals.deductions), total,
+      refunded: round2(totals.refunded), credited: round2(totals.credited), off_balance: round2(totals.off_balance),
+      pieces: Number(weights.pieces), net_g: round3(weights.net_g), billed_g: round3(weights.billed_g),
+      sales: round2(sold.total), return_rate_percent: Number(sold.total) > 0 ? round2((total / Number(sold.total)) * 100) : null,
+    },
+    by_day: num(byDay, ['returns', 'total']),
+    by_category: num(byCategory, ['pieces', 'weight_g', 'amount']),
+    by_karat: num(byKarat, ['pieces', 'weight_g', 'amount']),
+    by_reason: num(byReason, ['returns', 'amount']),
+    by_customer: num(byCustomer, ['returns', 'amount', 'refunded', 'credited']),
+    lines: num(lines, ['qty', 'net_weight_g', 'amount']),
+  });
+});
+
+// Items sent back to suppliers in the period (active returns), with money taken back or left as an advance.
+router.get('/purchase-returns', requirePermission('reports.purchase_returns'), async (req, res) => {
+  const { from, to, supplier_id: supplierId } = returnsRangeSchema.parse(req.query);
+  const where = ["r.status = 'active'", 'r.return_date BETWEEN ? AND ?'];
+  const params = [from, to];
+  if (supplierId) { where.push('r.supplier_id = ?'); params.push(supplierId); }
+  const W = where.join(' AND ');
+
+  const [[totals]] = await pool.query(
+    `SELECT COUNT(*) AS returns, COUNT(DISTINCT r.purchase_id) AS purchases, COALESCE(SUM(r.total_amount), 0) AS total,
+            COALESCE(SUM(r.total_weight_g), 0) AS weight_g, COALESCE(SUM(r.received_amount), 0) AS received,
+            COALESCE(SUM(r.credited_amount), 0) AS credited,
+            COALESCE(SUM(r.total_amount - r.received_amount - r.credited_amount), 0) AS off_balance
+     FROM purchase_returns r WHERE ${W}`,
+    params,
+  );
+  const [[pieces]] = await pool.query(
+    `SELECT COALESCE(SUM(rl.qty), 0) AS n FROM purchase_return_lines rl JOIN purchase_returns r ON r.id = rl.return_id WHERE ${W}`,
+    params,
+  );
+  const [[cancelled]] = await pool.query(
+    `SELECT COUNT(*) AS n FROM purchase_returns r WHERE r.status = 'cancelled' AND r.return_date BETWEEN ? AND ?${supplierId ? ' AND r.supplier_id = ?' : ''}`,
+    supplierId ? [from, to, supplierId] : [from, to],
+  );
+  const [[bought]] = await pool.query(
+    `SELECT COALESCE(SUM(p.total_amount), 0) AS total FROM purchases p WHERE p.purchase_date BETWEEN ? AND ?${supplierId ? ' AND p.supplier_id = ?' : ''}`,
+    supplierId ? [from, to, supplierId] : [from, to],
+  );
+  const [byDay] = await pool.query(
+    `SELECT r.return_date AS day, COUNT(*) AS returns, SUM(r.total_amount) AS total
+     FROM purchase_returns r WHERE ${W} GROUP BY r.return_date ORDER BY day`,
+    params,
+  );
+  const [bySupplier] = await pool.query(
+    `SELECT s.name AS label, COUNT(*) AS returns, SUM(r.total_weight_g) AS weight_g, SUM(r.total_amount) AS amount,
+            SUM(r.received_amount) AS received, SUM(r.credited_amount) AS credited
+     FROM purchase_returns r JOIN suppliers s ON s.id = r.supplier_id
+     WHERE ${W} GROUP BY s.id ORDER BY amount DESC`,
+    params,
+  );
+  const [byKarat] = await pool.query(
+    `SELECT k.name AS label, SUM(rl.qty) AS pieces, SUM(rl.weight_g) AS weight_g, SUM(rl.amount) AS amount
+     FROM purchase_return_lines rl JOIN purchase_returns r ON r.id = rl.return_id JOIN karats k ON k.id = rl.karat_id
+     WHERE ${W} GROUP BY k.id ORDER BY amount DESC`,
+    params,
+  );
+  const [byCategory] = await pool.query(
+    `SELECT c.name AS label, SUM(rl.qty) AS pieces, SUM(rl.weight_g) AS weight_g, SUM(rl.amount) AS amount
+     FROM purchase_return_lines rl JOIN purchase_returns r ON r.id = rl.return_id JOIN items i ON i.id = rl.item_id JOIN categories c ON c.id = i.category_id
+     WHERE ${W} GROUP BY c.id ORDER BY amount DESC`,
+    params,
+  );
+  const [byReason] = await pool.query(
+    `SELECT COALESCE(NULLIF(TRIM(r.reason), ''), 'No reason') AS label, COUNT(*) AS returns, SUM(r.total_amount) AS amount
+     FROM purchase_returns r WHERE ${W} GROUP BY label ORDER BY amount DESC`,
+    params,
+  );
+  const [lines] = await pool.query(
+    `SELECT rl.id, r.id AS return_id, r.return_no, r.return_date, r.purchase_id, p.purchase_no, p.supplier_invoice_no, s.name AS supplier,
+            i.item_code, i.name AS item_name, cat.name AS category, k.name AS karat, rl.qty, rl.weight_g, rl.amount,
+            r.settlement, r.method, r.reason, u.name AS entered_by
+     FROM purchase_return_lines rl
+     JOIN purchase_returns r ON r.id = rl.return_id
+     JOIN purchases p ON p.id = r.purchase_id
+     JOIN suppliers s ON s.id = r.supplier_id
+     JOIN items i ON i.id = rl.item_id
+     JOIN categories cat ON cat.id = i.category_id
+     JOIN karats k ON k.id = rl.karat_id
+     JOIN users u ON u.id = r.created_by
+     WHERE ${W} ORDER BY r.return_date, r.id, rl.id`,
+    params,
+  );
+
+  const num = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, Number(r[k] || 0)])) }));
+  const total = round2(totals.total);
+  res.json({
+    from, to,
+    totals: {
+      returns: Number(totals.returns), purchases: Number(totals.purchases), cancelled: Number(cancelled.n),
+      total, weight_g: round3(totals.weight_g), pieces: Number(pieces.n),
+      received: round2(totals.received), credited: round2(totals.credited), off_balance: round2(totals.off_balance),
+      bought: round2(bought.total), return_rate_percent: Number(bought.total) > 0 ? round2((total / Number(bought.total)) * 100) : null,
+    },
+    by_day: num(byDay, ['returns', 'total']),
+    by_supplier: num(bySupplier, ['returns', 'weight_g', 'amount', 'received', 'credited']),
+    by_karat: num(byKarat, ['pieces', 'weight_g', 'amount']),
+    by_category: num(byCategory, ['pieces', 'weight_g', 'amount']),
+    by_reason: num(byReason, ['returns', 'amount']),
+    lines: num(lines, ['qty', 'weight_g', 'amount']),
   });
 });
 

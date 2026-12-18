@@ -130,6 +130,38 @@ async function purchasesSection(db, d) {
   };
 }
 
+// Items customers brought back today and items sent back to suppliers today.
+async function returnsSection(db, d) {
+  const [sales] = await db.query(
+    `SELECT r.id, r.return_no, r.sale_id, s.invoice_no, COALESCE(c.name, 'Walk-in') AS customer, r.total, r.deduction,
+            r.refund_mode, r.refund_method, r.refund_amount, r.credited_amount, r.reason,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM sales_return_lines rl WHERE rl.return_id = r.id) AS pieces
+     FROM sales_returns r JOIN sales s ON s.id = r.sale_id LEFT JOIN customers c ON c.id = r.customer_id
+     WHERE r.status = 'active' AND ${ON_DAY('r.return_date')} ORDER BY r.id`,
+    [d, d],
+  );
+  const [purchases] = await db.query(
+    `SELECT r.id, r.return_no, r.purchase_id, p.purchase_no, s.name AS supplier, r.total_weight_g, r.total_amount,
+            r.settlement, r.method, r.received_amount, r.credited_amount, r.reason,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM purchase_return_lines rl WHERE rl.return_id = r.id) AS pieces
+     FROM purchase_returns r JOIN purchases p ON p.id = r.purchase_id JOIN suppliers s ON s.id = r.supplier_id
+     WHERE r.status = 'active' AND r.return_date = ? ORDER BY r.id`,
+    [d],
+  );
+  const sl = num2(sales, ['total', 'deduction', 'refund_amount', 'credited_amount']).map((r) => ({ ...r, pieces: Number(r.pieces) }));
+  const pl = num3(num2(purchases, ['total_amount', 'received_amount', 'credited_amount']), ['total_weight_g']).map((r) => ({ ...r, pieces: Number(r.pieces) }));
+  return {
+    totals: {
+      sales_returns: sl.length, sales_returns_total: round2(sum(sl, 'total')), refunded: round2(sum(sl, 'refund_amount')),
+      credited: round2(sum(sl, 'credited_amount')), sales_return_pieces: sum(sl, 'pieces'),
+      purchase_returns: pl.length, purchase_returns_total: round2(sum(pl, 'total_amount')), received: round2(sum(pl, 'received_amount')),
+      purchase_return_weight_g: round3(sum(pl, 'total_weight_g')), purchase_return_pieces: sum(pl, 'pieces'),
+    },
+    sales: sl,
+    purchases: pl,
+  };
+}
+
 async function expensesSection(db, d) {
   const [rows] = await db.query(
     `SELECT e.id, e.expense_no, ec.name AS category, e.paid_to, e.method, e.amount, e.notes
@@ -371,6 +403,14 @@ async function profitSection(db, d, expensesTotal) {
      WHERE s.status = 'completed' AND ${ON_DAY('s.sale_date')}`,
     [d, d],
   );
+  // Pieces brought back today: their revenue and cost come off (a deduction kept by the shop stays as revenue).
+  const [returned] = await db.query(
+    `SELECT c.name AS category, -rl.qty AS qty, -rl.amount * r.total / NULLIF(r.gross_amount, 0) AS revenue, -rl.unit_cost * rl.qty AS cost, 1 AS is_return
+     FROM sales_return_lines rl JOIN sales_returns r ON r.id = rl.return_id JOIN items i ON i.id = rl.item_id JOIN categories c ON c.id = i.category_id
+     WHERE r.status = 'active' AND ${ON_DAY('r.return_date')}`,
+    [d, d],
+  );
+  lines.push(...returned);
   const byCategory = new Map();
   let revenue = 0;
   let cost = 0;
@@ -380,7 +420,7 @@ async function profitSection(db, d, expensesTotal) {
     const c = round2(l.cost);
     revenue += r;
     cost += c;
-    if (c <= 0) noCost += 1;
+    if (c <= 0 && !l.is_return) noCost += 1;
     const g = byCategory.get(l.category) || { label: l.category, pieces: 0, revenue: 0, cost: 0, profit: 0 };
     g.pieces += Number(l.qty);
     g.revenue = round2(g.revenue + r);
@@ -420,6 +460,7 @@ export async function buildDaySummary(db, date, { showCost = false } = {}) {
   const sales = await salesSection(db, date);
   const receipts = await receiptsSection(db, date);
   const purchases = await purchasesSection(db, date);
+  const returns = await returnsSection(db, date);
   const expenses = await expensesSection(db, date);
   const craftsmen = await craftsmenSection(db, date);
   const repairs = await repairsSection(db, date);
@@ -432,12 +473,14 @@ export async function buildDaySummary(db, date, { showCost = false } = {}) {
     headline: {
       sales: sales.totals.total,
       bills: sales.totals.bills,
+      sales_returns: returns.totals.sales_returns_total,
+      net_sales: round2(sales.totals.total - returns.totals.sales_returns_total),
       money_in: cash.trading_in,
       money_out: cash.trading_out,
       net_cash_flow: round2(cash.trading_in - cash.trading_out),
       expected_cash: cash.accounts.cash.closing,
       net_profit: profit ? profit.net_profit : null,
     },
-    sales, receipts, purchases, expenses, craftsmen, repairs, old_gold: oldGold, stock, cash, profit,
+    sales, receipts, purchases, returns, expenses, craftsmen, repairs, old_gold: oldGold, stock, cash, profit,
   };
 }

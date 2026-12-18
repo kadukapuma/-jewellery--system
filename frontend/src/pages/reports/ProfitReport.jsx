@@ -38,13 +38,13 @@ export default function ProfitReport({ data }) {
         footer={['Total', data.by_category.reduce((s, r) => s + r.pieces, 0), formatMoney(t.revenue), formatMoney(t.cost), formatMoney(t.profit)]}
       />
       <ReportTable
-        title="Every item sold"
+        title="Every item sold (and returned)"
         maxHeight={520}
         rows={data.lines.map((l, i) => ({ ...l, key: i }))}
         columns={[
           { label: 'Date', nowrap: true, render: (r) => formatDate(r.sale_date) },
-          { label: 'Bill', render: (r) => r.invoice_no },
-          { label: 'Item', render: (r) => `${r.item_code} · ${r.item_name}${r.qty > 1 ? ` × ${r.qty}` : ''}` },
+          { label: 'Bill / return', render: (r) => r.invoice_no },
+          { label: 'Item', render: (r) => `${r.is_return ? 'Returned: ' : ''}${r.item_code} · ${r.item_name}${Math.abs(r.qty) > 1 ? ` × ${Math.abs(r.qty)}` : ''}` },
           { label: 'Weight', align: 'right', nowrap: true, render: (r) => formatWeight(r.billed_weight_g) },
           { label: 'Sales', align: 'right', render: (r) => formatMoney(r.revenue) },
           { label: 'Cost', align: 'right', render: (r) => (r.no_cost ? <Typography variant="body2" color="warning.main">not set</Typography> : formatMoney(r.cost)) },
@@ -58,7 +58,7 @@ export default function ProfitReport({ data }) {
         ], data.lines)}
       />
       <Typography variant="caption" color="text.secondary">
-        Cost = what the shop paid (purchase price, or gold + craftsman fee for made items), recorded when the item was sold. Bill discounts are shared across the bill's items.
+        Cost = what the shop paid (purchase price, or gold + craftsman fee for made items), recorded when the item was sold. Bill discounts are shared across the bill's items. Items customers brought back come off on the day they were returned (a deduction kept by the shop stays as sales).
       </Typography>
     </>
   );

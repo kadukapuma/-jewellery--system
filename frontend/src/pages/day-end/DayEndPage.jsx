@@ -152,6 +152,7 @@ function DayView({ data }) {
   const sales = s.sales.totals;
   const rc = s.receipts.totals;
   const pu = s.purchases.totals;
+  const rt = s.returns?.totals || {};
   const ex = s.expenses.totals;
   const cm = s.craftsmen.totals;
   const st = s.stock.totals;
@@ -336,6 +337,54 @@ function DayView({ data }) {
           </Grid>
         </Grid>
       </Section>
+
+      {/* ---------- 3b. Returns ---------- */}
+      {(rt.sales_returns > 0 || rt.purchase_returns > 0) && (
+        <Section no="3b" title="Returns" note={`${rt.sales_returns} sales return(s) · ${rt.purchase_returns} purchase return(s)`}>
+          <KeyFigures items={[
+            { label: 'Sales returns', value: formatMoney(rt.sales_returns_total), note: `${rt.sales_return_pieces} piece(s)` },
+            { label: 'Net sales', value: formatMoney(s.headline.net_sales), strong: true },
+            { label: 'Refunded to customers', value: formatMoney(rt.refunded) },
+            { label: 'Credited to customers', value: formatMoney(rt.credited) },
+            { label: 'Returned to suppliers', value: formatMoney(rt.purchase_returns_total), note: g(rt.purchase_return_weight_g) },
+            { label: 'Received from suppliers', value: formatMoney(rt.received) },
+          ]} />
+          <Grid container spacing={2.5}>
+            <Grid size={{ xs: 12, lg: 6 }}>
+              <ReportTable
+                title="Sales returns"
+                rows={s.returns.sales}
+                empty="No sales returns on this day"
+                columns={[
+                  { label: 'No', nowrap: true, render: (r) => <Link to={`/sales-returns/${r.id}`}>{r.return_no}</Link> },
+                  { label: 'Bill', nowrap: true, render: (r) => <Link to={`/sales/${r.sale_id}`}>{r.invoice_no}</Link> },
+                  { label: 'Customer', render: (r) => r.customer },
+                  { label: 'Pcs', align: 'right', render: (r) => r.pieces },
+                  { label: 'Value', align: 'right', render: (r) => formatMoney(r.total) },
+                  { label: 'Refund / credit', align: 'right', render: (r) => (r.refund_amount > 0 ? `${formatMoney(r.refund_amount)} ${method(r.refund_method)}` : r.credited_amount > 0 ? `${formatMoney(r.credited_amount)} credit` : '—') },
+                ]}
+                footer={['Total', '', '', rt.sales_return_pieces, formatMoney(rt.sales_returns_total), '']}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, lg: 6 }}>
+              <ReportTable
+                title="Purchase returns"
+                rows={s.returns.purchases}
+                empty="No purchase returns on this day"
+                columns={[
+                  { label: 'No', nowrap: true, render: (r) => <Link to={`/purchase-returns/${r.id}`}>{r.return_no}</Link> },
+                  { label: 'Purchase', nowrap: true, render: (r) => <Link to={`/purchases/${r.purchase_id}`}>{r.purchase_no}</Link> },
+                  { label: 'Supplier', render: (r) => r.supplier },
+                  { label: 'Weight', align: 'right', nowrap: true, render: (r) => g(r.total_weight_g) },
+                  { label: 'Value', align: 'right', render: (r) => formatMoney(r.total_amount) },
+                  { label: 'Received', align: 'right', render: (r) => (r.received_amount > 0 ? `${formatMoney(r.received_amount)} ${method(r.method)}` : 'Off balance') },
+                ]}
+                footer={['Total', '', '', g(rt.purchase_return_weight_g), formatMoney(rt.purchase_returns_total), formatMoney(rt.received)]}
+              />
+            </Grid>
+          </Grid>
+        </Section>
+      )}
 
       {/* ---------- 4. Expenses ---------- */}
       <Section no={4} title="Shop expenses" note={`${ex.count} expense(s) · ${formatMoney(ex.total)}`}>

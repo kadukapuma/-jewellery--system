@@ -61,7 +61,7 @@ const stockSchema = z.object({
 const movementListSchema = z.object({
   search: z.string().trim().max(100).default(''),
   item_id: z.coerce.number().int().positive().optional(),
-  movement_type: z.enum(['purchase', 'sale', 'craft_issue', 'craft_return', 'adjustment', 'all']).default('all'),
+  movement_type: z.enum(['purchase', 'sale', 'craft_issue', 'craft_return', 'adjustment', 'old_gold_in', 'sale_return', 'purchase_return', 'all']).default('all'),
   direction: z.enum(['in', 'out', 'all']).default('all'),
   from: dateSchema.optional(),
   to: dateSchema.optional(),

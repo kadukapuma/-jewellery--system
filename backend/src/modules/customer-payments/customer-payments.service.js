@@ -10,7 +10,10 @@ export async function recomputeSale(conn, saleId) {
                           FROM customer_payment_allocations a
                           JOIN customer_payments p ON p.id = a.payment_id
                           WHERE a.sale_id = s.id AND p.status = 'active'),
-         s.balance = s.total - s.paid_amount,
+         -- Sales returns: their value comes off the bill; money refunded on them counts as no longer paid.
+         s.returned_amount = (SELECT COALESCE(SUM(r.total), 0) FROM sales_returns r WHERE r.sale_id = s.id AND r.status = 'active'),
+         s.refunded_amount = (SELECT COALESCE(SUM(r.refund_amount), 0) FROM sales_returns r WHERE r.sale_id = s.id AND r.status = 'active'),
+         s.balance = s.total - s.returned_amount - (s.paid_amount - s.refunded_amount),
          s.payment_status = CASE WHEN s.balance <= 0 THEN 'paid'
                                  WHEN s.paid_amount <= 0 THEN 'unpaid'
                                  ELSE 'partial' END

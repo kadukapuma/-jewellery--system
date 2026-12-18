@@ -9,6 +9,8 @@ export const MOVEMENT_TYPES = {
   craft_return: 'From craftsman',
   adjustment: 'Adjustment',
   old_gold_in: 'Old gold taken in',
+  sale_return: 'Sales return',
+  purchase_return: 'Returned to supplier',
 };
 
 export const STOCK_REASONS = {
@@ -36,6 +38,9 @@ export function canReverse(m) {
 
 // Short description of where a movement came from.
 export function movementLabel(m) {
+  if (m.movement_type === 'sale_return' || m.movement_type === 'purchase_return') {
+    return `${MOVEMENT_TYPES[m.movement_type]}${m.note ? ` · ${m.note}` : ''}`;
+  }
   if (m.movement_type !== 'adjustment') return MOVEMENT_TYPES[m.movement_type] || m.movement_type;
   if (m.reason) return STOCK_REASONS[m.reason] || m.reason;
   if (m.ref_table === 'sales') return 'Bill cancelled';

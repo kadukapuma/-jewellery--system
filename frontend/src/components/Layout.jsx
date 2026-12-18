@@ -85,6 +85,7 @@ const NAV_CATEGORIES = [
         children: [
           { label: 'New Sale', path: '/pos', perm: 'sales.create' },
           { label: 'Bills', path: '/sales', perm: 'sales.view' },
+          { label: 'Sales Returns', path: '/sales-returns', perm: 'sales_returns.view' },
           { label: 'Receipts', path: '/customer-payments', perm: 'customer_payments.view' },
           { label: 'Old Gold', path: '/old-gold', perm: 'old_gold.view' },
         ],
@@ -142,6 +143,7 @@ const NAV_CATEGORIES = [
         icon: PurchaseIcon,
         children: [
           { label: 'Purchases', path: '/purchases', perm: 'purchases.view' },
+          { label: 'Purchase Returns', path: '/purchase-returns', perm: 'purchase_returns.view' },
           { label: 'Supplier Payments', path: '/supplier-payments', perm: 'supplier_payments.view' },
         ],
       },
@@ -185,6 +187,8 @@ const NAV_CATEGORIES = [
           'reports.customer_balances',
           'reports.supplier_balances',
           'reports.craftsman_balances',
+          'reports.sales_returns',
+          'reports.purchase_returns',
         ],
       },
       {

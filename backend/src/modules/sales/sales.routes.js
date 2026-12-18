@@ -96,7 +96,9 @@ export async function findSale(db, id) {
   );
   if (!sale) throw new HttpError(404, 'Bill not found');
   const [lines] = await db.query(
-    `SELECT sl.*, i.item_code, i.barcode, i.name AS item_name, k.name AS karat_name, cat.name AS category_name
+    `SELECT sl.*, i.item_code, i.barcode, i.name AS item_name, k.name AS karat_name, cat.name AS category_name,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM sales_return_lines rl JOIN sales_returns r ON r.id = rl.return_id
+             WHERE rl.sale_line_id = sl.id AND r.status = 'active') AS returned_qty
      FROM sale_lines sl JOIN items i ON i.id = sl.item_id JOIN karats k ON k.id = sl.karat_id
      JOIN categories cat ON cat.id = i.category_id
      WHERE sl.sale_id = ? ORDER BY sl.id`,
@@ -114,6 +116,12 @@ export async function findSale(db, id) {
     `SELECT id, receipt_no, total_net_weight_g, total_value, status FROM old_gold_receipts WHERE sale_id = ? ORDER BY id`,
     [id],
   );
+  const [returns] = await db.query(
+    `SELECT r.id, r.return_no, r.return_date, r.total, r.deduction, r.refund_mode, r.refund_amount, r.credited_amount, r.status, r.reason,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM sales_return_lines rl WHERE rl.return_id = r.id) AS pieces
+     FROM sales_returns r WHERE r.sale_id = ? ORDER BY r.return_date, r.id`,
+    [id],
+  );
   const [[plan]] = await db.query('SELECT * FROM instalment_plans WHERE sale_id = ?', [id]);
   let schedule = [];
   if (plan) {
@@ -124,8 +132,9 @@ export async function findSale(db, id) {
   }
   return {
     ...sale,
-    lines,
+    lines: lines.map((l) => ({ ...l, returned_qty: Number(l.returned_qty) })),
     payments: payments.map((p) => ({ ...p, at_counter: !!p.at_counter })),
+    returns: returns.map((r) => ({ ...r, pieces: Number(r.pieces) })),
     old_gold: oldGold.map((g) => ({ ...g, total_net_weight_g: Number(g.total_net_weight_g), total_value: Number(g.total_value) })),
     instalment_plan: plan ? { ...plan, schedule: schedule.map((r) => ({ ...r, is_overdue: !!r.is_overdue })) } : null,
   };
@@ -387,6 +396,10 @@ router.post('/:id/cancel', requirePermission('sales.cancel'), registered('sales.
   const outcome = await runCancel(req, { table: 'sales', recordId: id }, async (conn, fx) => {
     const sale = await findSale(conn, id);
     if (sale.status === 'cancelled') throw new HttpError(400, 'This bill is already cancelled');
+    const activeReturns = sale.returns.filter((r) => r.status === 'active');
+    if (activeReturns.length) {
+      throw new HttpError(400, `This bill has returns (${activeReturns.map((r) => r.return_no).join(', ')}). Cancel the returns first.`);
+    }
     await assertDayOpen(conn, sale.sale_date);
     // Receipts taken with this bill are refunded too, so their days must be open as well.
     const [payDays] = await conn.query(
@@ -457,6 +470,8 @@ cancelledRecordRoutes(router, {
     const oldGold = await snapshot(conn, 'old_gold_receipts', 'sale_id = ?', [sale.id]);
     if (oldGold.some((g) => g.status !== 'cancelled')) throw new HttpError(400, 'Old gold taken on this bill is still active. Cancel it first.');
     const plans = await snapshot(conn, 'instalment_plans', 'sale_id = ?', [sale.id]);
+    const returns = await snapshot(conn, 'sales_returns', 'sale_id = ?', [sale.id]);
+    if (returns.some((r) => r.status !== 'cancelled')) throw new HttpError(400, 'A return on this bill is still active. Cancel it first.');
     return [
       { table: 'sale_lines', rows: await snapshot(conn, 'sale_lines', 'sale_id = ?', [sale.id]) },
       { table: 'old_gold_receipts', rows: oldGold },
@@ -464,6 +479,8 @@ cancelledRecordRoutes(router, {
       { table: 'customer_payments', rows: payments },
       { table: 'instalment_plans', rows: plans },
       { table: 'instalment_schedule', rows: plans.length ? await snapshot(conn, 'instalment_schedule', 'plan_id IN (?)', [plans.map((p) => p.id)]) : [] },
+      { table: 'sales_returns', rows: returns },
+      { table: 'sales_return_lines', rows: returns.length ? await snapshot(conn, 'sales_return_lines', 'return_id IN (?)', [returns.map((r) => r.id)]) : [] },
     ];
   },
 });

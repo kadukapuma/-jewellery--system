@@ -80,7 +80,9 @@ async function findPurchase(db, id) {
     `SELECT pl.*, i.item_code, i.barcode, i.name AS item_name, i.net_weight_g, i.status AS item_status,
             c.name AS category_name, k.name AS karat_name,
             (SELECT MIN(pl2.purchase_id) FROM purchase_lines pl2 WHERE pl2.item_id = pl.item_id) = pl.purchase_id
-              AND i.source = 'purchase' AS created_item
+              AND i.source = 'purchase' AS created_item,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM purchase_return_lines rl JOIN purchase_returns r ON r.id = rl.return_id
+             WHERE rl.purchase_line_id = pl.id AND r.status = 'active') AS returned_qty
      FROM purchase_lines pl
      JOIN items i ON i.id = pl.item_id
      JOIN categories c ON c.id = i.category_id
@@ -96,7 +98,18 @@ async function findPurchase(db, id) {
      WHERE a.purchase_id = ? AND sp.status = 'active' ORDER BY sp.payment_date, sp.id`,
     [id],
   );
-  return { ...purchase, lines: lines.map((l) => ({ ...l, created_item: !!l.created_item })), payments };
+  const [returns] = await db.query(
+    `SELECT r.id, r.return_no, r.return_date, r.total_amount, r.total_weight_g, r.settlement, r.received_amount, r.credited_amount, r.status, r.reason,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM purchase_return_lines rl WHERE rl.return_id = r.id) AS pieces
+     FROM purchase_returns r WHERE r.purchase_id = ? ORDER BY r.return_date, r.id`,
+    [id],
+  );
+  return {
+    ...purchase,
+    lines: lines.map((l) => ({ ...l, created_item: !!l.created_item, returned_qty: Number(l.returned_qty) })),
+    payments,
+    returns: returns.map((r) => ({ ...r, pieces: Number(r.pieces) })),
+  };
 }
 
 router.get('/', requirePermission('purchases.view'), async (req, res) => {
@@ -251,6 +264,9 @@ router.delete('/:id', requirePermission('purchases.delete'), adminApproval('purc
     await assertDayOpen(conn, purchase.purchase_date);
     if (purchase.payments.length) {
       throw new HttpError(400, `${purchase.purchase_no} has payments. Cancel the payments first.`);
+    }
+    if (purchase.returns.length) {
+      throw new HttpError(400, `${purchase.purchase_no} has returns to the supplier, so it cannot be deleted.`);
     }
     // Everything removed goes to the recycle bin; stock taken back from existing items is put back on restore.
     const bin = {

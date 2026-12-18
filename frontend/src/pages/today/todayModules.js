@@ -4,9 +4,11 @@ import { ACCOUNTS, CASH_ENTRY_TYPES } from '../../utils/finance';
 // How each module's transactions are shown, and which page a row opens.
 export const MODULE_UI = {
   sales: { partyLabel: 'Customer', methodLabel: 'Payment', link: (r) => `/sales/${r.id}` },
+  sales_returns: { partyLabel: 'Customer', methodLabel: 'Money', link: (r) => `/sales-returns/${r.id}` },
   receipts: { partyLabel: 'Customer', methodLabel: 'Method' },
   old_gold: { partyLabel: 'Customer', methodLabel: 'Mode', link: (r) => `/old-gold/${r.id}` },
   purchases: { partyLabel: 'Supplier', methodLabel: 'Payment', link: (r) => `/purchases/${r.id}` },
+  purchase_returns: { partyLabel: 'Supplier', methodLabel: 'Settled by', link: (r) => `/purchase-returns/${r.id}` },
   supplier_payments: { partyLabel: 'Supplier', methodLabel: 'Method' },
   craftsman_payments: { partyLabel: 'Craftsman', methodLabel: 'Method' },
   repairs: { partyLabel: 'Customer', methodLabel: 'Today', link: (r) => `/repairs/${r.id}` },
@@ -17,7 +19,7 @@ export const MODULE_UI = {
 
 // Everyone who can see at least one module can open the page.
 export const TODAY_PERMS = [
-  'sales.view', 'customer_payments.view', 'old_gold.view', 'purchases.view', 'supplier_payments.view',
+  'sales.view', 'sales_returns.view', 'purchase_returns.view', 'customer_payments.view', 'old_gold.view', 'purchases.view', 'supplier_payments.view',
   'craftsman_account.view', 'repairs.view', 'craft_jobs.view', 'expenses.view', 'finance.view',
 ];
 
@@ -25,7 +27,7 @@ const VALUE_LABELS = {
   ...METHOD_LABELS,
   ...ACCOUNTS,
   unpaid: 'Unpaid', partial: 'Part paid', paid: 'Paid',
-  credit: 'Credit', exchange: 'Exchange',
+  credit: 'Credit', exchange: 'Exchange', balance: 'Off balance',
   received: 'Received', delivered: 'Delivered', issued: 'Issued', completed: 'Completed',
   active: 'Active', cancelled: 'Cancelled', ready: 'Ready', with_craftsman: 'With craftsman',
 };

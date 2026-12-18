@@ -7,6 +7,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import LabelIcon from '@mui/icons-material/LocalOfferOutlined';
 import PaymentsIcon from '@mui/icons-material/PaymentsOutlined';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
+import AssignmentReturnIcon from '@mui/icons-material/AssignmentReturnOutlined';
 import DeleteButton from '../../components/DeleteButton';
 import { ReportingActions } from '../../components/RecordActions';
 import api, { APPROVAL_MESSAGE, errorMessage, isPendingApproval, withReason } from '../../api/client';
@@ -79,6 +80,9 @@ export default function PurchaseDetailPage() {
     category_name: l.category_name, net_weight_g: l.net_weight_g, wastage_g: 0,
   }));
   const overdue = purchase.balance > 0 && purchase.due_date && purchase.due_date < todayYmd();
+  const canReturn = purchase.lines.some((l) => (l.returned_qty || 0) < l.qty && l.item_status === 'in_stock');
+  const returns = purchase.returns || [];
+  const returnedAmount = Number(purchase.returned_amount) || 0;
 
   return (
     <>
@@ -90,6 +94,9 @@ export default function PurchaseDetailPage() {
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             {can('tags.print') && newItems.length > 0 && (
               <Button variant="outlined" startIcon={<LabelIcon />} onClick={() => setPrinting(newItems)}>Print tags ({newItems.length})</Button>
+            )}
+            {can('purchase_returns.create') && canReturn && (
+              <Button variant="outlined" startIcon={<AssignmentReturnIcon />} onClick={() => navigate(`/purchases/${purchase.id}/return`)}>Return to supplier</Button>
             )}
             {can('supplier_payments.create') && purchase.balance > 0 && (
               <Button variant="contained" startIcon={<PaymentsIcon />} onClick={() => setPaying(true)}>Pay {formatMoney(purchase.balance)}</Button>
@@ -106,7 +113,9 @@ export default function PurchaseDetailPage() {
 
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <StatCard tone="gold" label="Purchase total" note={`${purchase.lines.length} line(s) · ${formatWeight(purchase.total_weight_g)}`} value={formatAmount(purchase.total_amount)} />
+          <StatCard tone="gold" label="Purchase total"
+            note={`${purchase.lines.length} line(s) · ${formatWeight(purchase.total_weight_g)}${returnedAmount > 0 ? ` · ${formatMoney(returnedAmount)} returned` : ''}`}
+            value={formatAmount(purchase.total_amount)} />
         </Grid>
         <Grid size={{ xs: 12, sm: 4 }}>
           <StatCard tone="light" label="Paid" note={`${purchase.payments.length} payment(s)`} value={formatAmount(purchase.paid_amount)} />
@@ -146,7 +155,10 @@ export default function PurchaseDetailPage() {
                     </Typography>
                   </TableCell>
                   <TableCell>{l.karat_name}</TableCell>
-                  <TableCell align="right">{l.qty}</TableCell>
+                  <TableCell align="right">
+                    {l.qty}
+                    {l.returned_qty > 0 && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{l.returned_qty} returned</Typography>}
+                  </TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatWeight(l.weight_g)}</TableCell>
                   <TableCell align="right">{formatMoney(l.price_per_gram)}</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(l.purchase_price)}</TableCell>
@@ -188,6 +200,43 @@ export default function PurchaseDetailPage() {
         </TableContainer>
       </Card>
 
+      {returns.length > 0 && (
+        <Card sx={{ mb: 2.5 }}>
+          <Typography sx={{ fontWeight: 600, p: 2 }}>Returns to the supplier</Typography>
+          <TableContainer>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Return</TableCell>
+                  <TableCell>Date</TableCell>
+                  <TableCell>Reason</TableCell>
+                  <TableCell align="right">Pieces</TableCell>
+                  <TableCell align="right">Weight</TableCell>
+                  <TableCell align="right">Value</TableCell>
+                  <TableCell align="right">Money back</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {returns.map((r) => (
+                  <TableRow key={r.id} hover onClick={() => navigate(`/purchase-returns/${r.id}`)} sx={{ cursor: 'pointer', opacity: r.status === 'cancelled' ? 0.55 : 1 }}>
+                    <TableCell sx={{ fontWeight: 600 }}>
+                      {r.return_no}
+                      {r.status === 'cancelled' && <Chip size="small" label="Cancelled" sx={{ ml: 0.5 }} />}
+                    </TableCell>
+                    <TableCell>{formatDate(r.return_date)}</TableCell>
+                    <TableCell>{r.reason}</TableCell>
+                    <TableCell align="right">{r.pieces}</TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatWeight(r.total_weight_g)}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(r.total_amount)}</TableCell>
+                    <TableCell align="right">{Number(r.received_amount) ? formatMoney(r.received_amount) : '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Card>
+      )}
+
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, color: 'text.secondary' }}>
         <Typography variant="caption" sx={{ flexGrow: 1 }}>
           Entered by {purchase.created_by_name} on {formatDateTime(purchase.created_at)}{purchase.notes ? ` · ${purchase.notes}` : ''}
@@ -200,7 +249,8 @@ export default function PurchaseDetailPage() {
         {can('purchases.delete') && !user.use_reporting_db && (
           <DeleteButton button label="Delete purchase" onClick={() => setDeleting(true)}
             blockedReason={purchase.payments.length > 0
-              ? 'it has payments to the supplier. Cancel them first (in Supplier Payments).' : null} />
+              ? 'it has payments to the supplier. Cancel them first (in Supplier Payments).'
+              : returns.length > 0 ? 'it has returns to the supplier.' : null} />
         )}
       </Box>
 

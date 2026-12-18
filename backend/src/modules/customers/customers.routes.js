@@ -87,8 +87,14 @@ router.get('/:id/statement', requirePermission('customers.view', 'customer_payme
      UNION ALL
      SELECT 'payment', p.id, p.receipt_no, p.payment_date, -p.amount, p.created_at
      FROM customer_payments p WHERE p.customer_id = ? AND p.status = 'active'
+     UNION ALL
+     SELECT 'return', r.id, r.return_no, r.return_date, -r.total, r.created_at
+     FROM sales_returns r WHERE r.customer_id = ? AND r.status = 'active'
+     UNION ALL
+     SELECT 'refund', r.id, r.return_no, r.return_date, r.refund_amount, r.created_at
+     FROM sales_returns r WHERE r.customer_id = ? AND r.status = 'active' AND r.refund_amount > 0
      ORDER BY date, created_at`,
-    [customer.id, customer.id, customer.id],
+    [customer.id, customer.id, customer.id, customer.id, customer.id],
   );
   let running = Number(customer.opening_balance);
   const entries = rows.map((r) => {

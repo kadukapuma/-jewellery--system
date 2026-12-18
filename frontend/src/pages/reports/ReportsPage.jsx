@@ -12,9 +12,13 @@ import ProfitReport from './ProfitReport';
 import StockReport from './StockReport';
 import WastageReport from './WastageReport';
 import BalancesReport from './BalancesReport';
+import SalesReturnsReport from './SalesReturnsReport';
+import PurchaseReturnsReport from './PurchaseReturnsReport';
 
 const REPORTS = [
   { key: 'sales', label: 'Sales', perms: ['reports.sales'], dated: true, Component: SalesReport },
+  { key: 'sales-returns', label: 'Sales Returns', perms: ['reports.sales_returns'], dated: true, Component: SalesReturnsReport },
+  { key: 'purchase-returns', label: 'Purchase Returns', perms: ['reports.purchase_returns'], dated: true, Component: PurchaseReturnsReport },
   { key: 'profit', label: 'Profit', perms: ['reports.profit'], dated: true, Component: ProfitReport },
   { key: 'stock', label: 'Stock', perms: ['reports.stock'], dated: false, Component: StockReport },
   { key: 'wastage', label: 'Wastage', perms: ['reports.wastage'], dated: true, Component: WastageReport },
@@ -68,7 +72,7 @@ export default function ReportsPage() {
       <style>{PRINT_CSS}</style>
       <PageHeader
         title="Reports"
-        subtitle="Sales, profit, stock, wastage and balances"
+        subtitle="Sales, returns, profit, stock, wastage and balances"
         actions={<Button className="no-print" variant="outlined" startIcon={<PrintIcon />} onClick={() => window.print()} disabled={!report}>Print</Button>}
       />
       <Tabs className="no-print" value={current.key} onChange={(e, v) => setParams({ r: v })} variant="scrollable" sx={{ mb: 2 }}>

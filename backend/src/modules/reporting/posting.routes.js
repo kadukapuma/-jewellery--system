@@ -36,6 +36,11 @@ const LINKS = [
   ['old_gold_receipts', 'sales', 'SELECT sale_id AS id FROM old_gold_receipts WHERE id IN (?) AND sale_id IS NOT NULL', false],
   ['old_gold_receipts', 'customer_payments', 'SELECT id FROM customer_payments WHERE old_gold_id IN (?)', true], // credit entry
   ['repair_orders', 'customer_payments', 'SELECT id FROM customer_payments WHERE repair_id IN (?)', true], // advances
+  // Returns are copied with their bill / purchase (they point at it); posting a return posts its bill / purchase.
+  ['sales', 'sales_returns', 'SELECT id FROM sales_returns WHERE sale_id IN (?)', true],
+  ['sales_returns', 'sales', 'SELECT sale_id AS id FROM sales_returns WHERE id IN (?)', false],
+  ['purchases', 'purchase_returns', 'SELECT id FROM purchase_returns WHERE purchase_id IN (?)', true],
+  ['purchase_returns', 'purchases', 'SELECT purchase_id AS id FROM purchase_returns WHERE id IN (?)', false],
   ['purchases', 'supplier_payments', 'SELECT DISTINCT payment_id AS id FROM supplier_payment_allocations WHERE purchase_id IN (?)', true],
   ['supplier_payments', 'purchases', 'SELECT DISTINCT purchase_id AS id FROM supplier_payment_allocations WHERE payment_id IN (?)', false],
   ['craftsman_payments', 'craft_jobs', 'SELECT craft_job_id AS id FROM craftsman_payments WHERE id IN (?) AND craft_job_id IS NOT NULL', false],

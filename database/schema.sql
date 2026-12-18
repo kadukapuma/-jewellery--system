@@ -367,8 +367,10 @@ CREATE TABLE purchases (
   purchase_date        DATE NOT NULL,
   total_weight_g       DECIMAL(12,3) NOT NULL DEFAULT 0,
   total_amount         DECIMAL(14,2) NOT NULL DEFAULT 0,
+  returned_amount      DECIMAL(14,2) NOT NULL DEFAULT 0,  -- = SUM(active purchase_returns.total_amount)
   paid_amount          DECIMAL(14,2) NOT NULL DEFAULT 0,  -- = SUM(supplier_payment_allocations)
-  balance              DECIMAL(14,2) NOT NULL DEFAULT 0,  -- total_amount - paid_amount
+  refund_received      DECIMAL(14,2) NOT NULL DEFAULT 0,  -- = SUM(active purchase_returns.received_amount)
+  balance              DECIMAL(14,2) NOT NULL DEFAULT 0,  -- total_amount - returned_amount - (paid_amount - refund_received)
   payment_status       ENUM('unpaid','partial','paid') NOT NULL DEFAULT 'unpaid',
   due_date             DATE NULL,                         -- purchase_date + supplier credit_days
   notes                VARCHAR(255) NULL,
@@ -451,8 +453,10 @@ CREATE TABLE sales (
   subtotal             DECIMAL(14,2) NOT NULL,
   discount             DECIMAL(14,2) NOT NULL DEFAULT 0,
   total                DECIMAL(14,2) NOT NULL,
+  returned_amount      DECIMAL(14,2) NOT NULL DEFAULT 0,  -- = SUM(active sales_returns.total)
   paid_amount          DECIMAL(14,2) NOT NULL DEFAULT 0,  -- = SUM(customer_payment_allocations)
-  balance              DECIMAL(14,2) NOT NULL DEFAULT 0,  -- total - paid_amount (credit)
+  refunded_amount      DECIMAL(14,2) NOT NULL DEFAULT 0,  -- = SUM(active sales_returns.refund_amount)
+  balance              DECIMAL(14,2) NOT NULL DEFAULT 0,  -- total - returned_amount - (paid_amount - refunded_amount)
   payment_status       ENUM('unpaid','partial','paid') NOT NULL DEFAULT 'paid',
   due_date             DATE NULL,                         -- when the credit must be settled
   notes                VARCHAR(255) NULL,
@@ -503,7 +507,7 @@ CREATE TABLE sale_lines (
 CREATE TABLE stock_movements (
   id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   item_id              INT UNSIGNED NOT NULL,
-  movement_type        ENUM('purchase','sale','craft_issue','craft_return','adjustment','old_gold_in') NOT NULL,
+  movement_type        ENUM('purchase','sale','craft_issue','craft_return','adjustment','old_gold_in','sale_return','purchase_return') NOT NULL,
   qty_change           INT NOT NULL,                    -- +1 / -1
   weight_change_g      DECIMAL(10,3) NOT NULL,
   ref_table            VARCHAR(30) NULL,                -- 'purchases','sales','craft_jobs'
@@ -737,6 +741,106 @@ CREATE TABLE supplier_payment_allocations (
   CONSTRAINT fk_spa_payment  FOREIGN KEY (payment_id)  REFERENCES supplier_payments(id) ON DELETE CASCADE,
   CONSTRAINT fk_spa_purchase FOREIGN KEY (purchase_id) REFERENCES purchases(id),
   CONSTRAINT chk_spa_amount  CHECK (amount > 0)
+);
+
+-- ---------------------------------------------------------------------
+-- 19b. RETURNS - items a customer brings back from a bill (back into stock) and items sent back
+--      to a supplier (out of stock). The value first comes off what is still owed on the bill /
+--      purchase; anything already paid beyond that is refunded (money moves) or kept as an advance.
+-- ---------------------------------------------------------------------
+CREATE TABLE sales_returns (
+  id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  return_no            VARCHAR(30) NOT NULL UNIQUE,     -- SRT-000001
+  sale_id              INT UNSIGNED NOT NULL,
+  customer_id          INT UNSIGNED NULL,               -- the bill's customer (NULL = walk-in)
+  return_date          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  gross_amount         DECIMAL(14,2) NOT NULL,          -- value of the lines returned (bill discount shared out)
+  deduction            DECIMAL(14,2) NOT NULL DEFAULT 0,-- kept by the shop (damage, making charge ...)
+  total                DECIMAL(14,2) NOT NULL,          -- gross - deduction: comes off the bill
+  refund_mode          ENUM('cash','credit') NOT NULL,  -- cash = money given back; credit = customer's advance
+  refund_method        ENUM('cash','card','bank_transfer','cheque') NULL,
+  bank_account_id      INT UNSIGNED NULL,               -- account the refund was paid from (not cash)
+  reference_no         VARCHAR(50) NULL,
+  refund_amount        DECIMAL(14,2) NOT NULL DEFAULT 0,-- money given back (cash book: money out)
+  credited_amount      DECIMAL(14,2) NOT NULL DEFAULT 0,-- left with the shop as the customer's advance
+  reason               VARCHAR(255) NULL,
+  notes                VARCHAR(255) NULL,
+  status               ENUM('active','cancelled') NOT NULL DEFAULT 'active',
+  cancel_reason        VARCHAR(255) NULL,
+  created_by           INT UNSIGNED NOT NULL,
+  created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_sr_sale         FOREIGN KEY (sale_id)         REFERENCES sales(id),
+  CONSTRAINT fk_sr_customer     FOREIGN KEY (customer_id)     REFERENCES customers(id),
+  CONSTRAINT fk_sr_bank_account FOREIGN KEY (bank_account_id) REFERENCES bank_accounts(id),
+  CONSTRAINT fk_sr_user         FOREIGN KEY (created_by)      REFERENCES users(id),
+  INDEX idx_sr_date (return_date),
+  INDEX idx_sr_sale (sale_id)
+);
+
+CREATE TABLE sales_return_lines (
+  id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  return_id            INT UNSIGNED NOT NULL,
+  sale_line_id         INT UNSIGNED NOT NULL,
+  item_id              INT UNSIGNED NOT NULL,
+  karat_id             INT UNSIGNED NOT NULL,
+  qty                  INT NOT NULL,
+  net_weight_g         DECIMAL(10,3) NOT NULL,
+  billed_weight_g      DECIMAL(10,3) NOT NULL,
+  amount               DECIMAL(14,2) NOT NULL,          -- share of the bill for these pieces
+  unit_cost            DECIMAL(14,2) NOT NULL DEFAULT 0,-- from the sale line (profit report)
+  CONSTRAINT fk_srl_return    FOREIGN KEY (return_id)    REFERENCES sales_returns(id) ON DELETE CASCADE,
+  CONSTRAINT fk_srl_sale_line FOREIGN KEY (sale_line_id) REFERENCES sale_lines(id),
+  CONSTRAINT fk_srl_item      FOREIGN KEY (item_id)      REFERENCES items(id),
+  CONSTRAINT fk_srl_karat     FOREIGN KEY (karat_id)     REFERENCES karats(id),
+  CONSTRAINT chk_srl_qty      CHECK (qty > 0),
+  INDEX idx_srl_return (return_id)
+);
+
+CREATE TABLE purchase_returns (
+  id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  return_no            VARCHAR(30) NOT NULL UNIQUE,     -- PRT-000001
+  purchase_id          INT UNSIGNED NOT NULL,
+  supplier_id          INT UNSIGNED NOT NULL,
+  return_date          DATE NOT NULL,
+  total_weight_g       DECIMAL(12,3) NOT NULL DEFAULT 0,
+  total_amount         DECIMAL(14,2) NOT NULL,          -- comes off the purchase
+  settlement           ENUM('balance','cash') NOT NULL, -- balance = less owed / advance; cash = money back
+  method               ENUM('cash','card','bank_transfer','cheque') NULL,
+  bank_account_id      INT UNSIGNED NULL,               -- account the money came into (not cash)
+  reference_no         VARCHAR(50) NULL,
+  received_amount      DECIMAL(14,2) NOT NULL DEFAULT 0,-- money back from the supplier (cash book: money in)
+  credited_amount      DECIMAL(14,2) NOT NULL DEFAULT 0,-- left with the supplier as an advance
+  reason               VARCHAR(255) NULL,
+  notes                VARCHAR(255) NULL,
+  status               ENUM('active','cancelled') NOT NULL DEFAULT 'active',
+  cancel_reason        VARCHAR(255) NULL,
+  created_by           INT UNSIGNED NOT NULL,
+  created_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at           TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_prt_purchase     FOREIGN KEY (purchase_id)     REFERENCES purchases(id),
+  CONSTRAINT fk_prt_supplier     FOREIGN KEY (supplier_id)     REFERENCES suppliers(id),
+  CONSTRAINT fk_prt_bank_account FOREIGN KEY (bank_account_id) REFERENCES bank_accounts(id),
+  CONSTRAINT fk_prt_user         FOREIGN KEY (created_by)      REFERENCES users(id),
+  INDEX idx_prt_date (return_date),
+  INDEX idx_prt_purchase (purchase_id)
+);
+
+CREATE TABLE purchase_return_lines (
+  id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  return_id            INT UNSIGNED NOT NULL,
+  purchase_line_id     INT UNSIGNED NOT NULL,
+  item_id              INT UNSIGNED NOT NULL,
+  karat_id             INT UNSIGNED NOT NULL,
+  qty                  INT NOT NULL,
+  weight_g             DECIMAL(10,3) NOT NULL,
+  amount               DECIMAL(14,2) NOT NULL,
+  CONSTRAINT fk_prl_return   FOREIGN KEY (return_id)        REFERENCES purchase_returns(id) ON DELETE CASCADE,
+  CONSTRAINT fk_prl_line     FOREIGN KEY (purchase_line_id) REFERENCES purchase_lines(id),
+  CONSTRAINT fk_prl_item     FOREIGN KEY (item_id)          REFERENCES items(id),
+  CONSTRAINT fk_prl_karat    FOREIGN KEY (karat_id)         REFERENCES karats(id),
+  CONSTRAINT chk_prl_qty     CHECK (qty > 0),
+  INDEX idx_prl_return (return_id)
 );
 
 -- =====================================================================
@@ -1029,7 +1133,15 @@ INSERT INTO permissions (code, module, action, description, sort_order) VALUES
   ('old_gold.create',         'old_gold',    'create',       'Buy / exchange a customer''s old gold',      321),
   ('old_gold.cancel',         'old_gold',    'cancel',       'Cancel an old gold receipt',               322),
   ('helpdesk.view',           'helpdesk',    'view',         'See help desk requests sent to the system provider', 330),
-  ('helpdesk.create',         'helpdesk',    'create',       'Send a help desk request to the system provider',    331);
+  ('helpdesk.create',         'helpdesk',    'create',       'Send a help desk request to the system provider',    331),
+  ('sales_returns.view',      'sales_returns',    'view',    'See sales returns',                          218),
+  ('sales_returns.create',    'sales_returns',    'create',  'Take back items from a bill',                219),
+  ('sales_returns.cancel',    'sales_returns',    'cancel',  'Cancel a sales return',                      219),
+  ('purchase_returns.view',   'purchase_returns', 'view',    'See purchase returns',                        95),
+  ('purchase_returns.create', 'purchase_returns', 'create',  'Send items back to a supplier',               96),
+  ('purchase_returns.cancel', 'purchase_returns', 'cancel',  'Cancel a purchase return',                    97),
+  ('reports.sales_returns',   'reports',     'sales_returns',    'Sales returns report',                 227),
+  ('reports.purchase_returns','reports',     'purchase_returns', 'Purchase returns report',              228);
 
 -- Manager: everything except users, roles, settings and audit
 INSERT INTO role_permissions (role_id, permission_id)
@@ -1048,7 +1160,8 @@ WHERE r.name = 'Cashier'
                  'customer_payments.view','customer_payments.create',
                  'instalments.view','tags.print',
                  'repairs.view','repairs.create','repairs.deliver',
-                 'old_gold.view','old_gold.create');
+                 'old_gold.view','old_gold.create',
+                 'sales_returns.view','sales_returns.create');
 
 -- Stock Keeper: items, purchases, craftsmen and jobs
 INSERT INTO role_permissions (role_id, permission_id)
@@ -1056,7 +1169,7 @@ SELECT r.id, p.id FROM roles r JOIN permissions p
 WHERE r.name = 'Stock Keeper'
   AND (p.module IN ('categories','items','suppliers','purchases','craftsmen','craft_jobs')
        OR p.code IN ('dashboard.view','gold_prices.view','karats.view','reports.stock','reports.wastage',
-                     'craftsman_account.view','tags.print'))
+                     'craftsman_account.view','tags.print','purchase_returns.view','purchase_returns.create'))
   AND p.code NOT LIKE '%.delete';
 
 -- Help desk: every role can ask the system provider for help.
@@ -1098,6 +1211,8 @@ INSERT INTO document_sequences (code, prefix) VALUES
   ('CSH',  'CSH-'),   -- cash / bank entries
   ('REP',  'REP-'),   -- customer repairs
   ('OGR',  'OGR-'),   -- old gold receipts
+  ('SRT',  'SRT-'),   -- sales returns
+  ('PRT',  'PRT-'),   -- purchase returns
   ('SM',   'SM-'),    -- salesmen codes
   ('ITEM', 'JW');     -- item barcodes: JW000001
 
@@ -1157,12 +1272,14 @@ WHERE u.is_active = 1 AND r.is_active = 1
 CREATE VIEW v_customer_balances AS
 SELECT c.id AS customer_id, c.name, c.phone, c.credit_limit,
        c.opening_balance
-       + COALESCE((SELECT SUM(s.total) FROM sales s
+       + COALESCE((SELECT SUM(s.total - s.returned_amount) FROM sales s
                    WHERE s.customer_id = c.id AND s.status = 'completed'), 0)
        + COALESCE((SELECT SUM(r.total_charge) FROM repair_orders r
                    WHERE r.customer_id = c.id AND r.status = 'delivered'), 0)
        - COALESCE((SELECT SUM(p.amount) FROM customer_payments p
                    WHERE p.customer_id = c.id AND p.status = 'active'), 0)
+       + COALESCE((SELECT SUM(sr.refund_amount) FROM sales_returns sr
+                   WHERE sr.customer_id = c.id AND sr.status = 'active'), 0)
          AS balance
 FROM customers c;
 
@@ -1172,10 +1289,12 @@ FROM customers c;
 CREATE VIEW v_supplier_balances AS
 SELECT sp.id AS supplier_id, sp.name, sp.phone,
        sp.opening_balance
-       + COALESCE((SELECT SUM(pu.total_amount) FROM purchases pu
+       + COALESCE((SELECT SUM(pu.total_amount - pu.returned_amount) FROM purchases pu
                    WHERE pu.supplier_id = sp.id), 0)
        - COALESCE((SELECT SUM(py.amount) FROM supplier_payments py
                    WHERE py.supplier_id = sp.id AND py.status = 'active'), 0)
+       + COALESCE((SELECT SUM(pr.received_amount) FROM purchase_returns pr
+                   WHERE pr.supplier_id = sp.id AND pr.status = 'active'), 0)
          AS balance
 FROM suppliers sp;
 

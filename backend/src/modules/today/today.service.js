@@ -20,6 +20,19 @@ export const MODULES = [
     params: (d) => [d, d],
   },
   {
+    key: 'sales_returns',
+    table: 'sales_returns',
+    label: 'Sales Returns',
+    perm: 'sales_returns.view',
+    // A return goes to the reporting database with its bill (posting one posts the other).
+    sql: `SELECT r.id, r.return_no AS ref_no, r.return_date AS time, COALESCE(c.name, 'Walk-in') AS party,
+                 r.refund_mode AS method, r.total AS amount, r.status,
+                 CONCAT('Bill ', s.invoice_no, IFNULL(CONCAT(' · ', r.reason), '')) AS note
+          FROM sales_returns r JOIN sales s ON s.id = r.sale_id LEFT JOIN customers c ON c.id = r.customer_id
+          WHERE ${ON_DAY('r.return_date')} ORDER BY r.return_date DESC, r.id DESC`,
+    params: (d) => [d, d],
+  },
+  {
     key: 'receipts',
     table: 'customer_payments',
     label: 'Customer Receipts',
@@ -57,6 +70,18 @@ export const MODULES = [
                  CONCAT(FORMAT(pu.total_weight_g, 3), ' g', IFNULL(CONCAT(' · Inv ', pu.supplier_invoice_no), '')) AS note
           FROM purchases pu JOIN suppliers sp ON sp.id = pu.supplier_id
           WHERE pu.purchase_date = ? ORDER BY pu.id DESC`,
+    params: (d) => [d],
+  },
+  {
+    key: 'purchase_returns',
+    table: 'purchase_returns',
+    label: 'Purchase Returns',
+    perm: 'purchase_returns.view',
+    sql: `SELECT r.id, r.return_no AS ref_no, r.created_at AS time, sp.name AS party,
+                 r.settlement AS method, r.total_amount AS amount, r.status,
+                 CONCAT(pu.purchase_no, ' · ', FORMAT(r.total_weight_g, 3), ' g', IFNULL(CONCAT(' · ', r.reason), '')) AS note
+          FROM purchase_returns r JOIN purchases pu ON pu.id = r.purchase_id JOIN suppliers sp ON sp.id = r.supplier_id
+          WHERE r.return_date = ? ORDER BY r.id DESC`,
     params: (d) => [d],
   },
   {

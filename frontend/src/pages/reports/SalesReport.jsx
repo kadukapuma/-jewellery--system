@@ -54,6 +54,12 @@ export default function SalesReport({ data }) {
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Gold sold" note={`${t.pieces} pcs · ${formatWeight(t.wastage_g)} wastage`} value={formatAmount(t.billed_g)} unit="g" /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Making charges" note={`Discounts ${formatMoney(t.discount)}`} value={formatAmount(Math.round(t.making))} /></Grid>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="gray" label="Still on credit" note="From these bills" value={formatAmount(Math.round(t.on_credit))} /></Grid>
+        {t.returns > 0 && (
+          <>
+            <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="light" label="Returns" note={`${t.returns} return(s) · refunded ${formatMoney(t.refunded)}`} value={formatAmount(Math.round(t.returns_amount))} to="/reports?r=sales-returns" /></Grid>
+            <Grid size={{ xs: 12, sm: 6, lg: 3 }}><StatCard tone="gold" label="Net sales" note="Sales less returns in the period" value={formatAmount(Math.round(t.net_sales))} /></Grid>
+          </>
+        )}
       </Grid>
 
       <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '28px', p: 2.5, mb: 2.5, breakInside: 'avoid' }}>
@@ -97,7 +103,7 @@ export default function SalesReport({ data }) {
         </Grid>
       </Grid>
       <Typography variant="caption" color="text.secondary">
-        {formatDate(data.from)} – {formatDate(data.to)}. Sales count bills made in the period; money received counts every receipt in the period, including payments for older bills.
+        {formatDate(data.from)} – {formatDate(data.to)}. Sales count bills made in the period; returns count items brought back in the period (whenever they were sold); money received counts every receipt in the period, including payments for older bills.
       </Typography>
     </>
   );
