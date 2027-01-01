@@ -10,7 +10,10 @@ export async function recomputeSale(conn, saleId) {
                           FROM customer_payment_allocations a
                           JOIN customer_payments p ON p.id = a.payment_id
                           WHERE a.sale_id = s.id AND p.status = 'active'),
-         s.balance = s.total - s.paid_amount,
+         -- Sales returns: their value comes off the bill; money refunded on them counts as no longer paid.
+         s.returned_amount = (SELECT COALESCE(SUM(r.total), 0) FROM sales_returns r WHERE r.sale_id = s.id AND r.status = 'active'),
+         s.refunded_amount = (SELECT COALESCE(SUM(r.refund_amount), 0) FROM sales_returns r WHERE r.sale_id = s.id AND r.status = 'active'),
+         s.balance = s.total - s.returned_amount - (s.paid_amount - s.refunded_amount),
          s.payment_status = CASE WHEN s.balance <= 0 THEN 'paid'
                                  WHEN s.paid_amount <= 0 THEN 'unpaid'
                                  ELSE 'partial' END
@@ -62,13 +65,23 @@ export async function allocateCustomerPayment(conn, { paymentId, customerId, amo
   return round2(amount - remaining);
 }
 
+// The customer's free advance: money received but not on any bill, and not kept for something open.
+//   FREE_AMOUNT_SQL(p): what of receipt p is free (amount - allocations - locked_amount).
+//     locked_amount = part of a cancelled advance order's receipt that was refunded or kept as a deduction.
+//   FREE_ADVANCE_WHERE(p): receipt p is active and not money for an open / collected repair or an open advance order.
+export const FREE_AMOUNT_SQL = (p) =>
+  `(${p}.amount - ${p}.locked_amount - COALESCE((SELECT SUM(a.amount) FROM customer_payment_allocations a WHERE a.payment_id = ${p}.id), 0))`;
+export const FREE_ADVANCE_WHERE = (p) => `${p}.status = 'active'
+  AND (${p}.repair_id IS NULL OR EXISTS (SELECT 1 FROM repair_orders ro WHERE ro.id = ${p}.repair_id AND ro.status = 'cancelled'))
+  AND (${p}.advance_order_id IS NULL OR EXISTS (SELECT 1 FROM advance_orders ao WHERE ao.id = ${p}.advance_order_id AND ao.status <> 'active'))`;
+
 // Money the customer already has with the shop (advances) is used on unpaid bills.
 export async function applyCustomerAdvances(conn, customerId) {
   if (!customerId) return;
   const [payments] = await conn.query(
-    `SELECT p.id, p.amount - COALESCE((SELECT SUM(a.amount) FROM customer_payment_allocations a WHERE a.payment_id = p.id), 0) AS unallocated
+    `SELECT p.id, ${FREE_AMOUNT_SQL('p')} AS unallocated
      FROM customer_payments p
-     WHERE p.customer_id = ? AND p.status = 'active' AND (p.repair_id IS NULL OR EXISTS (SELECT 1 FROM repair_orders ro WHERE ro.id = p.repair_id AND ro.status = 'cancelled')) -- money for an open / collected repair stays on it
+     WHERE p.customer_id = ? AND ${FREE_ADVANCE_WHERE('p')}
      HAVING unallocated > 0
      ORDER BY p.payment_date, p.id`,
     [customerId],

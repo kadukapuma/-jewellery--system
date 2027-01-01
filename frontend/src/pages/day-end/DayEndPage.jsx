@@ -1,3 +1,4 @@
+import { metalSubtotals } from '../../utils/metal';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -37,8 +38,8 @@ const round = (v) => formatAmount(Math.round(v));
 const pct = (v) => (v === null || v === undefined ? '—' : `${v}%`);
 const method = (m) => METHOD_LABELS[m] || m || '—';
 const JOB_TYPES = { new: 'New piece', make_item: 'Make saved item', rework: 'Repair (our item)' };
-const GOLD_TXN = { extra_issue: 'Extra gold given', gold_returned: 'Gold returned', adjustment: 'Adjustment' };
-const SOURCES = { purchase: 'Purchase', craft: 'Made by craftsman', opening: 'Opening stock', old_gold: 'Old gold' };
+const GOLD_TXN = { extra_issue: 'Extra metal given', gold_returned: 'Metal returned', adjustment: 'Adjustment' };
+const SOURCES = { purchase: 'Purchase', craft: 'Made by craftsman', opening: 'Opening stock', old_gold: 'Old Gold / Silver' };
 
 function shiftDay(ymd, days) {
   const [y, m, d] = ymd.split('-').map(Number);
@@ -152,6 +153,7 @@ function DayView({ data }) {
   const sales = s.sales.totals;
   const rc = s.receipts.totals;
   const pu = s.purchases.totals;
+  const rt = s.returns?.totals || {};
   const ex = s.expenses.totals;
   const cm = s.craftsmen.totals;
   const st = s.stock.totals;
@@ -178,18 +180,18 @@ function DayView({ data }) {
         <KeyFigures items={[
           { label: 'Bills', value: sales.bills },
           { label: 'Pieces sold', value: sales.pieces },
-          { label: 'Gold billed', value: g(sales.billed_g), note: `Net ${g(sales.net_g)} + wastage ${g(sales.wastage_g)}` },
+          { label: 'Metal billed', value: g(sales.billed_g), note: `Net ${g(sales.net_g)} + wastage ${g(sales.wastage_g)}` },
           { label: 'At full price', value: formatMoney(sales.subtotal) },
           { label: 'Discounts', value: formatMoney(sales.discount), color: sales.discount > 0 ? 'error.main' : undefined },
           { label: 'Net sales', value: formatMoney(sales.total), strong: true },
-          { label: 'Gold value', value: formatMoney(sales.gold_value) },
+          { label: 'Metal value', value: formatMoney(sales.gold_value) },
           { label: 'Making charges', value: formatMoney(sales.making) },
           { label: 'Paid on bills', value: formatMoney(sales.paid) },
           { label: 'Left on credit', value: formatMoney(sales.on_credit), color: sales.on_credit > 0 ? 'warning.main' : undefined },
         ]} />
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, md: 4 }}>
-            <ReportTable title="By karat" rows={s.sales.by_karat} empty="No sales" columns={[
+            <ReportTable title="By metal and grade" rows={metalSubtotals(s.sales.by_karat)} empty="No sales" columns={[
               { label: 'Karat', render: (r) => r.label },
               { label: 'Pcs', align: 'right', render: (r) => r.pieces },
               { label: 'Weight', align: 'right', nowrap: true, render: (r) => g(r.weight_g) },
@@ -263,7 +265,7 @@ function DayView({ data }) {
             { label: 'Time', nowrap: true, render: (r) => formatTime(r.payment_date) },
             { label: 'Receipt', nowrap: true, render: (r) => r.receipt_no },
             { label: 'Customer', render: (r) => r.customer },
-            { label: 'For', render: (r) => (r.repair_no ? `Repair ${r.repair_no}` : r.invoice_no ? `${r.invoice_no}${r.with_todays_bill ? '' : ' (old bill)'}` : 'Account / advance') },
+            { label: 'For', render: (r) => (r.repair_no ? `Repair ${r.repair_no}` : r.advance_order_no ? `Advance order ${r.advance_order_no}` : r.invoice_no ? `${r.invoice_no}${r.with_todays_bill ? '' : ' (old bill)'}` : 'Account / advance') },
             { label: 'Method', render: (r) => `${method(r.method)}${r.reference_no ? ` · ${r.reference_no}` : ''}` },
             { label: 'Amount', align: 'right', render: (r) => formatMoney(r.amount) },
           ]}
@@ -298,7 +300,7 @@ function DayView({ data }) {
         <KeyFigures items={[
           { label: 'Purchases', value: pu.count },
           { label: 'Pieces bought', value: pu.pieces },
-          { label: 'Gold bought', value: g(pu.weight_g) },
+          { label: 'Metal bought', value: g(pu.weight_g) },
           { label: 'Purchase total', value: formatMoney(pu.total), strong: true },
           { label: 'Still owed on these', value: formatMoney(pu.on_credit), color: pu.on_credit > 0 ? 'warning.main' : undefined },
           { label: 'Paid to suppliers', value: formatMoney(pu.supplier_payments), note: `${pu.supplier_payment_count} payment(s)` },
@@ -336,6 +338,54 @@ function DayView({ data }) {
           </Grid>
         </Grid>
       </Section>
+
+      {/* ---------- 3b. Returns ---------- */}
+      {(rt.sales_returns > 0 || rt.purchase_returns > 0) && (
+        <Section no="3b" title="Returns" note={`${rt.sales_returns} sales return(s) · ${rt.purchase_returns} purchase return(s)`}>
+          <KeyFigures items={[
+            { label: 'Sales returns', value: formatMoney(rt.sales_returns_total), note: `${rt.sales_return_pieces} piece(s)` },
+            { label: 'Net sales', value: formatMoney(s.headline.net_sales), strong: true },
+            { label: 'Refunded to customers', value: formatMoney(rt.refunded) },
+            { label: 'Credited to customers', value: formatMoney(rt.credited) },
+            { label: 'Returned to suppliers', value: formatMoney(rt.purchase_returns_total), note: g(rt.purchase_return_weight_g) },
+            { label: 'Received from suppliers', value: formatMoney(rt.received) },
+          ]} />
+          <Grid container spacing={2.5}>
+            <Grid size={{ xs: 12, lg: 6 }}>
+              <ReportTable
+                title="Sales returns"
+                rows={s.returns.sales}
+                empty="No sales returns on this day"
+                columns={[
+                  { label: 'No', nowrap: true, render: (r) => <Link to={`/sales-returns/${r.id}`}>{r.return_no}</Link> },
+                  { label: 'Bill', nowrap: true, render: (r) => <Link to={`/sales/${r.sale_id}`}>{r.invoice_no}</Link> },
+                  { label: 'Customer', render: (r) => r.customer },
+                  { label: 'Pcs', align: 'right', render: (r) => r.pieces },
+                  { label: 'Value', align: 'right', render: (r) => formatMoney(r.total) },
+                  { label: 'Refund / credit', align: 'right', render: (r) => (r.refund_amount > 0 ? `${formatMoney(r.refund_amount)} ${method(r.refund_method)}` : r.credited_amount > 0 ? `${formatMoney(r.credited_amount)} credit` : '—') },
+                ]}
+                footer={['Total', '', '', rt.sales_return_pieces, formatMoney(rt.sales_returns_total), '']}
+              />
+            </Grid>
+            <Grid size={{ xs: 12, lg: 6 }}>
+              <ReportTable
+                title="Purchase returns"
+                rows={s.returns.purchases}
+                empty="No purchase returns on this day"
+                columns={[
+                  { label: 'No', nowrap: true, render: (r) => <Link to={`/purchase-returns/${r.id}`}>{r.return_no}</Link> },
+                  { label: 'Purchase', nowrap: true, render: (r) => <Link to={`/purchases/${r.purchase_id}`}>{r.purchase_no}</Link> },
+                  { label: 'Supplier', render: (r) => r.supplier },
+                  { label: 'Weight', align: 'right', nowrap: true, render: (r) => g(r.total_weight_g) },
+                  { label: 'Value', align: 'right', render: (r) => formatMoney(r.total_amount) },
+                  { label: 'Received', align: 'right', render: (r) => (r.received_amount > 0 ? `${formatMoney(r.received_amount)} ${method(r.method)}` : 'Off balance') },
+                ]}
+                footer={['Total', '', '', g(rt.purchase_return_weight_g), formatMoney(rt.purchase_returns_total), formatMoney(rt.received)]}
+              />
+            </Grid>
+          </Grid>
+        </Section>
+      )}
 
       {/* ---------- 4. Expenses ---------- */}
       <Section no={4} title="Shop expenses" note={`${ex.count} expense(s) · ${formatMoney(ex.total)}`}>
@@ -375,25 +425,25 @@ function DayView({ data }) {
       {/* ---------- 5. Craftsmen ---------- */}
       <Section no={5} title="Craftsmen & workshop">
         <KeyFigures items={[
-          { label: 'Jobs given out', value: cm.jobs_issued, note: `${g(cm.issued_g)} gold given` },
+          { label: 'Jobs given out', value: cm.jobs_issued, note: `${g(cm.issued_g)} metal given` },
           { label: 'Jobs received back', value: cm.jobs_completed, note: `${g(cm.returned_g)} returned` },
-          { label: 'Wastage', value: g(cm.wastage_g), note: cm.wastage_percent !== null ? `${cm.wastage_percent}% of gold given` : undefined, color: cm.wastage_g > 0 ? 'warning.main' : undefined },
+          { label: 'Wastage', value: g(cm.wastage_g), note: cm.wastage_percent !== null ? `${cm.wastage_percent}% of metal given` : undefined, color: cm.wastage_g > 0 ? 'warning.main' : undefined },
           { label: 'Fees earned', value: formatMoney(cm.fees_earned), note: 'On jobs received today' },
           { label: 'Paid to craftsmen', value: formatMoney(cm.payments), note: `${cm.payment_count} payment(s)`, strong: true },
           { label: 'With craftsmen now', value: g(cm.gold_held_now_g), note: `${cm.open_jobs_now} open job(s) · fees due ${formatMoney(cm.cash_due_now)}` },
         ]} />
         <Grid container spacing={2.5}>
           <Grid size={{ xs: 12, lg: 6 }}>
-            <ReportTable title="Jobs given out" rows={s.craftsmen.issued} empty="No jobs given out" columns={[
+            <ReportTable title="Jobs given out" rows={metalSubtotals(s.craftsmen.issued, ['issued_weight_g'])} empty="No jobs given out" columns={[
               { label: 'Job', nowrap: true, render: (r) => r.job_no },
               { label: 'Craftsman', render: (r) => r.craftsman },
               { label: 'What', render: (r) => <>{r.category} · {r.karat}<Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{JOB_TYPES[r.job_type]}{r.description ? ` · ${r.description}` : ''}</Typography></> },
-              { label: 'Gold given', align: 'right', nowrap: true, render: (r) => g(r.issued_weight_g) },
+              { label: 'Metal given', align: 'right', nowrap: true, render: (r) => g(r.issued_weight_g) },
               { label: 'Status', render: (r) => <Chip size="small" variant="outlined" label={r.status} color={r.status === 'completed' ? 'success' : r.status === 'cancelled' ? 'default' : 'info'} /> },
             ]} />
           </Grid>
           <Grid size={{ xs: 12, lg: 6 }}>
-            <ReportTable title="Jobs received back" rows={s.craftsmen.completed} empty="No jobs received back" columns={[
+            <ReportTable title="Jobs received back" rows={metalSubtotals(s.craftsmen.completed, ['issued_weight_g', 'returned_weight_g', 'wastage_g', 'craftsman_fee'])} empty="No jobs received back" columns={[
               { label: 'Job', nowrap: true, render: (r) => r.job_no },
               { label: 'Craftsman', render: (r) => <>{r.craftsman}<Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{r.category} · {r.karat}{r.item_code ? ` → ${r.item_code}` : ''}</Typography></> },
               { label: 'Given', align: 'right', nowrap: true, render: (r) => g(r.issued_weight_g) },
@@ -413,13 +463,30 @@ function DayView({ data }) {
           </Grid>
           {s.craftsmen.adjustments.length > 0 && (
             <Grid size={{ xs: 12, lg: 6 }}>
-              <ReportTable title="Gold adjustments" rows={s.craftsmen.adjustments} columns={[
+              <ReportTable title="Metal adjustments" rows={metalSubtotals(s.craftsmen.adjustments, ['weight_g'])} columns={[
                 { label: 'Craftsman', render: (r) => r.craftsman },
                 { label: 'Type', render: (r) => GOLD_TXN[r.txn_type] || r.txn_type },
                 { label: 'Karat', render: (r) => r.karat },
                 { label: 'Weight', align: 'right', nowrap: true, render: (r) => g(r.weight_g) },
                 { label: 'Notes', render: (r) => r.notes || r.job_no || '—' },
               ]} />
+            </Grid>
+          )}
+          {s.advance_orders && (
+            <Grid size={{ xs: 12 }}>
+              <ReportTable
+                title={`Advance orders · ${s.advance_orders.totals.opened} opened · ${s.advance_orders.totals.released} handed over · ${s.advance_orders.totals.cancelled} cancelled (refunded ${formatMoney(s.advance_orders.totals.refunded)}, kept ${formatMoney(s.advance_orders.totals.kept)}) · ${s.advance_orders.totals.open_now} open now`}
+                rows={s.advance_orders.list}
+                empty="No advance orders on this day"
+                columns={[
+                  { label: 'Order', nowrap: true, render: (r) => r.order_no },
+                  { label: 'Customer', render: (r) => r.customer },
+                  { label: 'Items', render: (r) => r.items || '—' },
+                  { label: 'Today', render: (r) => [r.opened_today && 'Opened', r.released_today && r.status === 'released' && `Handed over on ${r.invoice_no}`, r.cancelled_today && r.status === 'cancelled' && 'Cancelled'].filter(Boolean).join(' · ') },
+                  { label: 'Refunded', align: 'right', render: (r) => (r.cancelled_today && r.refund_amount > 0 ? formatMoney(r.refund_amount) : '—') },
+                  { label: 'Kept', align: 'right', render: (r) => (r.cancelled_today && r.deduction > 0 ? formatMoney(r.deduction) : '—') },
+                ]}
+              />
             </Grid>
           )}
           {s.repairs && (
@@ -453,15 +520,25 @@ function DayView({ data }) {
           {s.old_gold && (
             <Grid size={{ xs: 12 }}>
               <ReportTable
-                title={`Old gold taken in · ${g(s.old_gold.totals.weight_g)} · ${formatMoney(s.old_gold.totals.value)} (exchanged ${formatMoney(s.old_gold.totals.exchange)} · credit ${formatMoney(s.old_gold.totals.credit)} · paid out ${formatMoney(s.old_gold.totals.cash)})`}
+                title="Trade-ins by metal and grade"
+                rows={metalSubtotals(s.old_gold.by_karat || [])}
+                columns={[
+                  { label: 'Grade', render: (r) => r.label },
+                  { label: 'Pieces', align: 'right', render: (r) => r.pieces },
+                  { label: 'Weight', align: 'right', render: (r) => g(r.weight_g) },
+                  { label: 'Value', align: 'right', render: (r) => formatMoney(r.amount) },
+                ]}
+              />
+              <ReportTable
+                title={`Old Gold / Silver taken in · ${g(s.old_gold.totals.weight_g)} · ${formatMoney(s.old_gold.totals.value)} (exchanged ${formatMoney(s.old_gold.totals.exchange)} · credit ${formatMoney(s.old_gold.totals.credit)} · paid out ${formatMoney(s.old_gold.totals.cash)})`}
                 rows={s.old_gold.list}
-                empty="No old gold taken in on this day"
+                empty="No old gold / silver taken in on this day"
                 columns={[
                   { label: 'Receipt', nowrap: true, render: (r) => r.receipt_no },
                   { label: 'Customer', render: (r) => r.customer },
                   { label: 'Given as', render: (r) => (r.mode === 'exchange' ? `Bill ${r.invoice_no || ''}` : r.mode === 'credit' ? 'Credit / advance' : `Paid out · ${method(r.payout_method)}`) },
                   { label: 'Pieces', align: 'right', render: (r) => r.pieces },
-                  { label: 'Net gold', align: 'right', nowrap: true, render: (r) => g(r.total_net_weight_g) },
+                  { label: 'Net weight', align: 'right', nowrap: true, render: (r) => g(r.total_net_weight_g) },
                   { label: 'Value', align: 'right', render: (r) => formatMoney(r.total_value) },
                 ]}
                 footer={['Total', '', '', s.old_gold.totals.pieces, g(s.old_gold.totals.weight_g), formatMoney(s.old_gold.totals.value)]}
@@ -476,12 +553,14 @@ function DayView({ data }) {
             ]} footer={['Total', `${st.pieces_in} · ${g(st.weight_in_g)}`, `${st.pieces_out} · ${g(st.weight_out_g)}`]} />
           </Grid>
           <Grid size={{ xs: 12, lg: 7 }}>
-            <ReportTable title="New items added" rows={s.stock.items_added} empty="No new items on this day" columns={[
+            <ReportTable title="New items added" rows={metalSubtotals(s.stock.items_added.map((r) => ({
+              ...r, total_g: r.net_weight_g * r.stock_qty, total_cost: r.cost_price * r.stock_qty,
+            })), ['total_g', 'stock_qty', 'total_cost'])} empty="No new items on this day" columns={[
               { label: 'Code', nowrap: true, render: (r) => r.item_code },
               { label: 'Item', render: (r) => <>{r.name}<Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{r.category} · {r.karat} · {SOURCES[r.source] || r.source}</Typography></> },
-              { label: 'Weight', align: 'right', nowrap: true, render: (r) => g(r.net_weight_g) },
+              { label: 'Weight', align: 'right', nowrap: true, render: (r) => g(r.metalSubtotal ? r.total_g : r.net_weight_g) },
               { label: 'Qty', align: 'right', render: (r) => r.stock_qty },
-              ...(s.stock.items_added.some((r) => 'cost_price' in r) ? [{ label: 'Cost', align: 'right', render: (r) => formatMoney(r.cost_price) }] : []),
+              ...(s.stock.items_added.some((r) => 'cost_price' in r) ? [{ label: 'Cost', align: 'right', render: (r) => formatMoney(r.metalSubtotal ? r.total_cost : r.cost_price) }] : []),
             ]} />
           </Grid>
         </Grid>
@@ -568,7 +647,9 @@ function DayView({ data }) {
 
 export default function DayEndPage() {
   const { user, can } = useAuth();
-  const isAdmin = !!user?.is_super_admin;
+  // Closing and re-opening days only happens on the real database.
+  const onReportingDb = !!user?.use_reporting_db;
+  const isAdmin = !!user?.is_super_admin && !onReportingDb;
   const [date, setDate] = useState(todayYmd);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -594,7 +675,7 @@ export default function DayEndPage() {
 
   const closing = data?.date === date ? data.closing : null;
   const isClosed = closing?.status === 'closed';
-  const canClose = data && data.date === date && !data.is_future && !isClosed && can('day_end.close');
+  const canClose = data && data.date === date && !data.is_future && !isClosed && !onReportingDb && can('day_end.close');
 
   return (
     <>

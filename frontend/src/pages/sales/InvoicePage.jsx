@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  Alert, Box, Button, Chip, DialogActions, DialogContent, DialogTitle, LinearProgress, Table, TableBody, TableCell,
+  Alert, Box, Button, Chip, DialogActions, DialogContent, DialogTitle, LinearProgress, Link, Table, TableBody, TableCell,
   TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
+import AssignmentReturnIcon from '@mui/icons-material/AssignmentReturnOutlined';
 import CancelDialog from '../../components/CancelDialog';
 import Dialog from '../../components/Dialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -53,7 +54,8 @@ function CancelSaleDialog({ sale, correcting, onClose, onDone }) {
 
 export default function InvoicePage() {
   const { id } = useParams();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const onReportingDb = !!user?.use_reporting_db;
   const navigate = useNavigate();
   const location = useLocation();
   const [sale, setSale] = useState(null);
@@ -81,11 +83,16 @@ export default function InvoicePage() {
 
   const status = PAYMENT_STATUS[sale.payment_status];
   const cancelled = sale.status === 'cancelled';
-  // Old gold taken in exchange is shown on its own line, not as money paid.
+  // Old Gold / Silver taken in exchange is shown on its own line, not as money paid.
   const oldGoldPaid = Math.round(sale.payments.filter((p) => p.method === 'old_gold').reduce((s, p) => s + Number(p.amount), 0) * 100) / 100;
   const oldGoldWeight = (sale.old_gold || []).filter((g) => g.status === 'active').reduce((s, g) => s + g.total_net_weight_g, 0);
   const totals = sale.lines.reduce((t, l) => ({ net: t.net + Number(l.net_weight_g), wastage: t.wastage + Number(l.wastage_g), billed: t.billed + Number(l.billed_weight_g) }), { net: 0, wastage: 0, billed: 0 });
   const rates = [...new Map(sale.lines.map((l) => [l.karat_name, l.gram_price_used])).entries()];
+  const activeReturns = (sale.returns || []).filter((r) => r.status === 'active');
+  const returnedAmount = Number(sale.returned_amount) || 0;
+  const refundedAmount = Number(sale.refunded_amount) || 0;
+  const instalmentActive = sale.instalment_plan?.status === 'active';
+  const canReturn = !instalmentActive && sale.lines.some((l) => (l.returned_qty || 0) < l.qty);
 
   return (
     <>
@@ -99,11 +106,28 @@ export default function InvoicePage() {
         )}
         <RecordActions record={sale} label={sale.invoice_no} url={`/sales/${sale.id}`} module="sales"
           fields={[{ name: 'due_date', label: 'Credit due date', type: 'date' }, { name: 'notes', label: 'Notes' }]}
-          onDone={load} onDeleted={() => navigate('/sales', { replace: true })} />
-        {!cancelled && can('sales.cancel') && can('sales.create') && (
+          onDone={load} onDeleted={() => navigate('/sales', { replace: true })}
+          reportingType="sale" buttons
+          onReportingEdit={() => navigate('/pos', {
+            state: {
+              reportingEdit: {
+                id: sale.id,
+                invoice_no: sale.invoice_no,
+                date: String(sale.sale_date).slice(0, 10),
+                customer_id: sale.customer_id,
+                salesman_id: sale.salesman_id,
+                lines: sale.lines.map((l) => ({ item_id: l.item_id, qty: l.qty, unit_price: Math.round((Number(l.line_total) / l.qty) * 100) / 100 })),
+                payments: sale.payments.filter((p) => p.at_counter && p.method !== 'old_gold' && p.status !== 'cancelled'),
+              },
+            },
+          })} />
+        {!cancelled && can('sales_returns.create') && canReturn && (
+          <Button startIcon={<AssignmentReturnIcon />} onClick={() => navigate(`/sales/${sale.id}/return`)}>Return items</Button>
+        )}
+        {!cancelled && !onReportingDb && can('sales.cancel') && can('sales.create') && !activeReturns.length && (
           <Button startIcon={<EditNoteIcon />} onClick={() => setCorrecting(true)}>Correct bill</Button>
         )}
-        {!cancelled && can('sales.cancel') && <Button color="error" startIcon={<CancelIcon />} onClick={() => setCancelling(true)}>Cancel bill</Button>}
+        {!cancelled && !onReportingDb && can('sales.cancel') && !activeReturns.length && <Button color="error" startIcon={<CancelIcon />} onClick={() => setCancelling(true)}>Cancel bill</Button>}
         <Button variant="contained" startIcon={<PrintIcon />} onClick={() => window.print()}>Print</Button>
       </Box>
 
@@ -143,7 +167,7 @@ export default function InvoicePage() {
             </Box>
           )}
           <Box sx={{ textAlign: 'right' }}>
-            <Typography variant="caption" color="text.secondary">Gold rate (per gram)</Typography>
+            <Typography variant="caption" color="text.secondary">Metal rate (per gram)</Typography>
             {rates.map(([k, r]) => <Typography key={k} variant="body2">{k}: {formatMoney(r)}</Typography>)}
           </Box>
         </Box>
@@ -155,7 +179,7 @@ export default function InvoicePage() {
               <TableCell align="right">Net wt</TableCell>
               <TableCell align="right">Wastage</TableCell>
               <TableCell align="right">Billed wt</TableCell>
-              <TableCell align="right">Gold value</TableCell>
+              <TableCell align="right">Metal value</TableCell>
               <TableCell align="right">Making</TableCell>
               <TableCell align="right">Amount</TableCell>
             </TableRow>
@@ -166,6 +190,11 @@ export default function InvoicePage() {
                 <TableCell>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{l.item_name}{l.qty > 1 ? ` × ${l.qty}` : ''}</Typography>
                   <Typography variant="caption">{l.item_code} · {l.karat_name}</Typography>
+                  {l.returned_qty > 0 && (
+                    <Typography variant="caption" sx={{ display: 'block', fontWeight: 600 }}>
+                      {l.returned_qty >= l.qty ? 'Returned' : `${l.returned_qty} of ${l.qty} returned`}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{formatWeight(l.net_weight_g)}</TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{Number(l.wastage_g) ? formatWeight(l.wastage_g) : '—'}</TableCell>
@@ -202,13 +231,29 @@ export default function InvoicePage() {
             </Box>
             {oldGoldPaid > 0 && (
               <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
-                <Typography variant="body2">Old gold exchanged{oldGoldWeight > 0 ? ` (${formatWeight(oldGoldWeight)})` : ''}</Typography>
+                <Typography variant="body2">Old Gold / Silver exchanged{oldGoldWeight > 0 ? ` (${formatWeight(oldGoldWeight)})` : ''}</Typography>
                 <Typography variant="body2">− {formatMoney(oldGoldPaid)}</Typography>
               </Box>
+            )}
+            {returnedAmount > 0 && (
+              <>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
+                  <Typography variant="body2">Returned</Typography><Typography variant="body2">− {formatMoney(returnedAmount)}</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>Net total</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatMoney(Number(sale.total) - returnedAmount)}</Typography>
+                </Box>
+              </>
             )}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
               <Typography variant="body2">Paid</Typography><Typography variant="body2">{formatMoney(Number(sale.paid_amount) - oldGoldPaid)}</Typography>
             </Box>
+            {refundedAmount > 0 && (
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
+                <Typography variant="body2">Refunded on returns</Typography><Typography variant="body2">− {formatMoney(refundedAmount)}</Typography>
+              </Box>
+            )}
             {!cancelled && Number(sale.balance) > 0 && (
               <Box sx={{ display: 'flex', justifyContent: 'space-between', py: 0.25 }}>
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>Balance due{sale.due_date ? ` by ${formatDate(sale.due_date)}` : ''}</Typography>
@@ -224,6 +269,21 @@ export default function InvoicePage() {
             {sale.payments.map((p) => (
               <Typography key={p.payment_id} variant="body2">
                 {formatDate(p.payment_date)} · {p.receipt_no} · {METHOD_LABELS[p.method]}{p.reference_no ? ` (${p.reference_no})` : ''} · {formatMoney(p.amount)}
+              </Typography>
+            ))}
+          </Box>
+        )}
+
+        {sale.returns?.length > 0 && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="caption" color="text.secondary">Returns</Typography>
+            {sale.returns.map((r) => (
+              <Typography key={r.id} variant="body2" sx={{ opacity: r.status === 'cancelled' ? 0.55 : 1 }}>
+                <Link component={RouterLink} to={`/sales-returns/${r.id}`} underline="hover" color="inherit" sx={{ fontWeight: 600 }}>{r.return_no}</Link>
+                {' · '}{formatDate(r.return_date)} · {r.pieces} pc · {formatMoney(r.total)}
+                {Number(r.refund_amount) > 0 ? ` · refunded ${formatMoney(r.refund_amount)}` : ''}
+                {Number(r.credited_amount) > 0 ? ` · to advance ${formatMoney(r.credited_amount)}` : ''}
+                {r.status === 'cancelled' ? ' · cancelled' : ''}
               </Typography>
             ))}
           </Box>

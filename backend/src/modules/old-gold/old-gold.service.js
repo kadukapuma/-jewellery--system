@@ -3,7 +3,7 @@ import { HttpError } from '../../utils/httpError.js';
 import { gramsSchema, optionalText } from '../../utils/validation.js';
 import { assertDayOpen } from '../../utils/dayLock.js';
 import { writeAudit } from '../../utils/audit.js';
-import { nextDocumentNumber } from '../../utils/sequences.js';
+import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { calcOldGoldValue } from '../../services/pricing.js';
 import { getCurrentPrice } from '../gold-prices/gold-prices.service.js';
 import { grams, money } from '../../utils/cancelEffects.js';
@@ -41,7 +41,7 @@ export async function getDeductionPercent(db) {
   return Number.isFinite(value) && value >= 0 && value < 100 ? value : 0;
 }
 
-// Prices every piece at the gold price in force now. With `req`, also checks the value each
+// Prices every piece at the price in force now. With `req`, also checks the value each
 // piece is given: lower is fine, above the calculated value only an Admin.
 export async function priceOldGoldLines(db, lines, req = null) {
   const deduction = await getDeductionPercent(db);
@@ -54,7 +54,7 @@ export async function priceOldGoldLines(db, lines, req = null) {
     if (!karat?.is_active) throw new HttpError(400, `Piece ${index + 1}: choose an active karat`);
     if (!priceByKarat.has(line.karat_id)) priceByKarat.set(line.karat_id, await getCurrentPrice(db, line.karat_id));
     const price = priceByKarat.get(line.karat_id);
-    if (!price) throw new HttpError(400, `No gold price entered for ${karat.name}. Update gold prices first.`);
+    if (!price) throw new HttpError(400, `No price entered for ${karat.name}. Update prices first.`);
     const gram = Number(price.gram_price);
     const { net_weight_g, value: calc } = calcOldGoldValue(line, gram, deduction);
     const value = round2(line.value ?? calc);
@@ -106,11 +106,12 @@ export async function createOldGoldReceipt(conn, req, {
 
   for (const l of priced.lines) {
     const barcode = await nextDocumentNumber(conn, 'ITEM');
+    const itemCode = await nextItemCode(conn, l.category_id, null, barcode);
     const [item] = await conn.query(
       `INSERT INTO items (item_code, barcode, name, category_id, karat_id, source, net_weight_g, wastage_g,
                           making_charge, price_min_percent, price_max_percent, cost_price, stock_qty, status, description)
        VALUES (?, ?, ?, ?, ?, 'old_gold', ?, 0, 0, 0, 0, ?, 1, 'in_stock', ?)`,
-      [barcode, barcode, l.description, l.category_id, l.karat_id, l.net_weight_g, l.value, `Old gold ${receiptNo}`],
+      [itemCode, barcode, l.description, l.category_id, l.karat_id, l.net_weight_g, l.value, `Old gold ${receiptNo}`],
     );
     await conn.query(
       `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, created_by)
@@ -158,11 +159,14 @@ export async function cancelOldGoldReceipt(conn, req, receipt, reason, fx = null
   if (receipt.status === 'cancelled') throw new HttpError(400, 'This old gold receipt is already cancelled');
   await assertDayOpen(conn, receipt.receipt_date);
   const [items] = await conn.query(
-    `SELECT i.id, i.item_code, i.name, i.status, i.stock_qty, l.net_weight_g
+    `SELECT i.id, i.item_code, i.name, i.status, i.stock_qty, i.reserved_qty, l.net_weight_g
      FROM old_gold_lines l JOIN items i ON i.id = l.item_id WHERE l.receipt_id = ? FOR UPDATE`,
     [receipt.id],
   );
   for (const i of items) {
+    if (i.reserved_qty > 0) {
+      throw new HttpError(400, `${i.item_code} is kept for a customer on an advance order, so this old gold cannot be given back.`);
+    }
     if (i.status !== 'in_stock' || i.stock_qty !== 1) {
       throw new HttpError(400, `${i.item_code} is no longer in stock (sold or with a craftsman), so this old gold cannot be given back.`);
     }

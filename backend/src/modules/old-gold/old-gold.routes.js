@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
+import { registered } from '../../utils/changeGuard.js';
 import { dateSchema, optionalText } from '../../utils/validation.js';
 import { dbToday } from '../../utils/dayLock.js';
 import { cancelledRecordRoutes } from '../../utils/cancelledRecords.js';
@@ -149,7 +150,7 @@ router.get('/settings', requirePermission('old_gold.view', 'old_gold.create', 's
   const [categories] = await pool.query('SELECT id, name, category_type FROM categories WHERE is_active = 1 ORDER BY name');
   res.json({
     deduction_percent: await getDeductionPercent(pool),
-    karats: prices.map((p) => ({ id: p.karat_id, name: p.karat, gram_price: p.gram_price === null ? null : Number(p.gram_price), is_today: p.is_today })),
+    karats: prices.map((p) => ({ id: p.karat_id, name: p.karat, metal: p.metal, gram_price: p.gram_price === null ? null : Number(p.gram_price), is_today: p.is_today })),
     categories,
   });
 });
@@ -159,7 +160,7 @@ router.get('/:id', requirePermission('old_gold.view', 'sales.view'), async (req,
 });
 
 // Buy for cash, or keep as credit (it pays the customer's open bills first; the rest is an advance).
-router.post('/', requirePermission('old_gold.create'), async (req, res) => {
+router.post('/', requirePermission('old_gold.create'), registered('old_gold.create', async (req, res) => {
   const data = createSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     const today = await dbToday(conn);
@@ -185,9 +186,9 @@ router.post('/', requirePermission('old_gold.create'), async (req, res) => {
     return receipt.id;
   });
   res.status(201).json(await findOldGold(pool, id));
-});
+}));
 
-router.post('/:id/cancel', requirePermission('old_gold.cancel'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('old_gold.cancel'), registered('old_gold.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req, { required: true });
   const outcome = await runCancel(req, { table: 'old_gold_receipts', recordId: id }, async (conn, fx) => {
@@ -202,7 +203,7 @@ router.post('/:id/cancel', requirePermission('old_gold.cancel'), async (req, res
     for (const saleId of saleIds) await recomputeSale(conn, saleId);
   });
   await sendCancel(res, outcome, () => findOldGold(pool, id));
-});
+}));
 
 // Only notes can change. A cancelled receipt can be deleted with its lines and cancelled credit receipt;
 // the stock items made from it stay (inactive) because stock history points at them.

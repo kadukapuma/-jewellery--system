@@ -13,6 +13,8 @@ export function usePagedRows(rows, initialSize = 25) {
   const current = Math.min(page, Math.max(0, Math.ceil(list.length / size) - 1));
   return {
     pageRows: list.slice(current * size, current * size + size),
+    // Row number of the first row on this page, for an S.No column: startIndex + index + 1.
+    startIndex: current * size,
     pager: {
       count: list.length,
       page: current,

@@ -28,7 +28,7 @@ export default function RateStrip({ items }) {
   return (
     <Panel sx={{ display: 'flex', alignItems: 'center', gap: 2, py: { xs: 1.5, md: 1.75 } }}>
       <Typography sx={{ fontSize: 13.5, color: d.sub, fontWeight: 500, flexShrink: 0, width: { md: 96 }, display: { xs: 'none', md: 'block' } }}>
-        Gold rates
+        Metal rates
       </Typography>
       <Box
         sx={{
@@ -44,7 +44,7 @@ export default function RateStrip({ items }) {
               key={item.key}
               sx={{
                 flex: '1 0 230px', display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 0.5, scrollSnapAlign: 'start',
-                borderLeft: i === 0 ? 'none' : `1px solid ${d.panelBorder}`,
+                borderLeft: item.metal === 'silver' && items[i - 1]?.metal === 'gold' ? `3px solid ${d.panelBorder}` : i === 0 ? 'none' : `1px solid ${d.panelBorder}`,
               }}
             >
               <Box
@@ -52,7 +52,7 @@ export default function RateStrip({ items }) {
                   width: 46, height: 46, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
                   fontWeight: 700, fontSize: 13, letterSpacing: -0.3,
                   color: item.live ? '#fff' : '#5A380B',
-                  background: item.live ? d.accent : 'linear-gradient(145deg, #FBE7B0, #E3B85C)',
+                  background: item.metal === 'silver' ? '#DDE3EC' : item.live ? d.accent : 'linear-gradient(145deg, #FBE7B0, #E3B85C)',
                   boxShadow: d.dark ? '0 0 0 3px rgba(255,255,255,.05)' : '0 0 0 3px #fff',
                 }}
               >
@@ -74,7 +74,7 @@ export default function RateStrip({ items }) {
           );
         })}
       </Box>
-      <OpenButton to="/gold-prices" label="All gold prices" />
+      <OpenButton to="/gold-prices" label="All prices" />
     </Panel>
   );
 }

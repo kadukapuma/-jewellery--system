@@ -10,7 +10,10 @@ export async function recomputePurchase(conn, purchaseId) {
                           FROM supplier_payment_allocations a
                           JOIN supplier_payments sp ON sp.id = a.payment_id
                           WHERE a.purchase_id = p.id AND sp.status = 'active'),
-         p.balance = p.total_amount - p.paid_amount,
+         -- Purchase returns: their value comes off the purchase; money the supplier gave back counts as no longer paid.
+         p.returned_amount = (SELECT COALESCE(SUM(r.total_amount), 0) FROM purchase_returns r WHERE r.purchase_id = p.id AND r.status = 'active'),
+         p.refund_received = (SELECT COALESCE(SUM(r.received_amount), 0) FROM purchase_returns r WHERE r.purchase_id = p.id AND r.status = 'active'),
+         p.balance = p.total_amount - p.returned_amount - (p.paid_amount - p.refund_received),
          p.payment_status = CASE WHEN p.paid_amount <= 0 THEN 'unpaid'
                                  WHEN p.balance <= 0 THEN 'paid'
                                  ELSE 'partial' END

@@ -64,7 +64,7 @@ export default function PurchasesPage() {
       <Card>
         <Box sx={{ display: 'flex', gap: 1.5, p: 2, flexWrap: 'wrap' }}>
           <TextField placeholder="Purchase or invoice no." value={searchText} onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (setPage(0), setFilters((f) => ({ ...f, search: searchText.trim() })))}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setPage(0); setFilters((f) => ({ ...f, search: searchText.trim() })); } }}
             onBlur={() => setFilters((f) => ({ ...f, search: searchText.trim() }))}
             sx={{ flex: '1 1 200px', maxWidth: 260 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
@@ -84,6 +84,7 @@ export default function PurchasesPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Date</TableCell>
                 <TableCell>Purchase</TableCell>
                 <TableCell>Supplier</TableCell>
@@ -95,8 +96,9 @@ export default function PurchasesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.purchases.map((p) => (
+              {data.purchases.map((p, i) => (
                 <TableRow key={p.id} hover onClick={() => navigate(`/purchases/${p.id}`)} sx={{ cursor: 'pointer' }}>
+                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(p.purchase_date)}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.purchase_no}</Typography>
@@ -114,11 +116,11 @@ export default function PurchasesPage() {
                 </TableRow>
               ))}
               {!loading && !data.purchases.length && (
-                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No purchases found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 5, color: 'text.secondary' }}>No purchases found</TableCell></TableRow>
               )}
               {data.sums && data.purchases.length > 0 && (
                 <TableRow>
-                  <TableCell colSpan={4} sx={{ fontWeight: 600 }}>Total ({data.total})</TableCell>
+                  <TableCell colSpan={5} sx={{ fontWeight: 600 }}>Total ({data.total})</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatWeight(data.sums.weight_g)}</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(data.sums.amount)}</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(data.sums.balance)}</TableCell>

@@ -38,8 +38,10 @@ import ReportIcon from '@mui/icons-material/AssessmentOutlined';
 import FinanceIcon from '@mui/icons-material/AccountBalanceOutlined';
 import MasterIcon from '@mui/icons-material/FolderSharedOutlined';
 import DayEndIcon from '@mui/icons-material/EventAvailableOutlined';
+import TodayIcon from '@mui/icons-material/TodayOutlined';
 
 import { useAuth } from '../auth/AuthContext';
+import { TODAY_PERMS } from '../pages/today/todayModules';
 import { gold, goldHex, stone, night } from '../theme';
 import { useColorMode } from '../ColorMode';
 import LightModeIcon from '@mui/icons-material/LightModeOutlined';
@@ -72,7 +74,7 @@ const NAV_CATEGORIES = [
         icon: DashboardIcon,
       },
       {
-        label: 'Gold Prices',
+        label: 'Gold & Silver Prices',
         path: '/gold-prices',
         icon: PriceIcon,
         perm: 'gold_prices.view',
@@ -83,9 +85,17 @@ const NAV_CATEGORIES = [
         children: [
           { label: 'New Sale', path: '/pos', perm: 'sales.create' },
           { label: 'Bills', path: '/sales', perm: 'sales.view' },
+          { label: 'Sales Returns', path: '/sales-returns', perm: 'sales_returns.view' },
+          { label: 'Advance Orders', path: '/advance-orders', perm: 'advance_orders.view' },
           { label: 'Receipts', path: '/customer-payments', perm: 'customer_payments.view' },
-          { label: 'Old Gold', path: '/old-gold', perm: 'old_gold.view' },
+          { label: 'Old Gold / Silver', path: '/old-gold', perm: 'old_gold.view' },
         ],
+      },
+      {
+        label: "Today's Transactions",
+        path: '/today',
+        icon: TodayIcon,
+        perm: TODAY_PERMS,
       },
       {
         label: 'Day End',
@@ -106,7 +116,7 @@ const NAV_CATEGORIES = [
           { label: 'Salesmen', path: '/salesmen', perm: 'salesmen.view' },
           { label: 'Suppliers', path: '/suppliers', perm: 'suppliers.view' },
           { label: 'Item Categories', path: '/categories', perm: 'categories.view' },
-          { label: 'Karats', path: '/karats', perm: 'karats.view' },
+          { label: 'Karats & Silver Grades', path: '/karats', perm: 'karats.view' },
           { label: 'Craftsmen', path: '/craftsmen', perm: 'craftsmen.view' },
           { label: 'Tag Templates', path: '/tag-templates', perm: 'tag_templates.edit' },
         ],
@@ -134,6 +144,7 @@ const NAV_CATEGORIES = [
         icon: PurchaseIcon,
         children: [
           { label: 'Purchases', path: '/purchases', perm: 'purchases.view' },
+          { label: 'Purchase Returns', path: '/purchase-returns', perm: 'purchase_returns.view' },
           { label: 'Supplier Payments', path: '/supplier-payments', perm: 'supplier_payments.view' },
         ],
       },
@@ -177,6 +188,8 @@ const NAV_CATEGORIES = [
           'reports.customer_balances',
           'reports.supplier_balances',
           'reports.craftsman_balances',
+          'reports.sales_returns',
+          'reports.purchase_returns',
         ],
       },
       {
@@ -1070,6 +1083,8 @@ export default function Layout() {
                 width: 40,
                 height: 40,
                 fontWeight: 700,
+                // Red ring in the reporting system, green in the real system.
+                boxShadow: `0 0 0 2px ${user?.use_reporting_db ? '#d32f2f' : '#2e7d32'}`,
               }}
             >
               {user?.name ? user.name[0] : 'U'}

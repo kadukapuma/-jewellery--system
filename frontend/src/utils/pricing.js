@@ -1,6 +1,11 @@
 // Same maths as backend/src/services/pricing.js - keep them in step.
 const round2 = (n) => Math.round(n * 100) / 100;
 
+export function priceBasisGrams(metal, gramsPerPound = 8) {
+  return metal === 'silver' ? 1 : gramsPerPound;
+}
+
+// The divisor is the price basis in grams (1 for silver).
 export function gramFromPound(poundPrice, gramsPerPound) {
   return Math.round((poundPrice * 100) / gramsPerPound) / 100;
 }
@@ -12,7 +17,7 @@ export function calcItemPrice({ net_weight_g, wastage_g = 0, making_charge = 0 }
   return { billed_weight_g, gold_value, making_charge: Number(making_charge || 0), line_total: round2(gold_value + Number(making_charge || 0)) };
 }
 
-// final = gold value + making; min / max = final + the item's % (so they follow the gold price).
+// final = gold value + making; min / max = final + the item's % (so they follow the price).
 export function priceAtPercent(final, percent) {
   return round2(final * (1 + Number(percent || 0) / 100));
 }

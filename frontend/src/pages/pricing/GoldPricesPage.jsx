@@ -1,3 +1,4 @@
+import { karatMenuItems, metalGroups } from '../../utils/metal';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert, Box, Button, ButtonBase, DialogActions, DialogContent, DialogTitle, Grid, IconButton, LinearProgress, MenuItem, Skeleton, Stack, Table, TableBody, TableCell,
@@ -93,7 +94,7 @@ function PriceRowActions({ price, onDone }) {
         <DialogContent>
           <Alert severity="info" sx={{ mb: 2 }}>Only a price that no bill has used can be fixed. Otherwise enter a new price.</Alert>
           <Stack spacing={2}>
-            <TextField label="Pound price" type="number" value={form.pound_price} onChange={(e) => setForm({ ...form, pound_price: e.target.value })}
+            <TextField label={price.metal === 'silver' ? 'Gram price' : 'Pound price'} type="number" value={form.pound_price} onChange={(e) => setForm({ ...form, pound_price: e.target.value })}
               error={!!errors.pound_price} helperText={errors.pound_price} />
             <TextField label="Note" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </Stack>
@@ -158,13 +159,13 @@ export default function GoldPricesPage() {
   const missingToday = prices.filter((p) => !p.is_today);
   const selected = prices.find((p) => p.karat_id === karatId);
 
-  const { pageRows, pager } = usePagedRows(history);
+  const { pageRows, pager, startIndex } = usePagedRows(history);
 
   return (
     <>
       <PageHeader
-        title="Gold prices"
-        subtitle={current ? `Enter the price for 1 pound — the gram price is pound ÷ ${current.grams_per_pound}.` : ' '}
+        title="Gold & Silver Prices"
+        subtitle={current ? `Gold is entered per pound (gram = pound ÷ ${current.grams_per_pound}). Silver is entered per gram.` : ' '}
         actions={can('gold_prices.update') && prices.length > 0 && (
           <Button variant="contained" startIcon={<EditIcon />} onClick={() => setUpdating(true)}>Update prices</Button>
         )}
@@ -184,27 +185,30 @@ export default function GoldPricesPage() {
         {!current && [0, 1, 2].map((i) => (
           <Grid key={i} size={{ xs: 12, sm: 6, lg: 4 }}><Skeleton variant="rounded" height={150} sx={{ borderRadius: '28px' }} /></Grid>
         ))}
-        {prices.map((p, i) => (
-          <Grid key={p.karat_id} size={{ xs: 12, sm: 6, lg: 4 }}>
-            <StatCard
-              tone={TONES[i % TONES.length]}
-              label={`${p.karat} · 1 pound`}
-              value={p.pound_price !== null ? formatAmount(p.pound_price) : '—'}
-              note={p.pound_price !== null
-                ? `1 gram ${formatMoney(p.gram_price)} · ${p.is_today ? `today ${formatTime(p.effective_at)}` : formatDateTime(p.effective_at)}`
-                : 'No price entered yet'}
-              trend={p.change_percent}
-              onClick={() => setKaratId(p.karat_id)}
-            />
-          </Grid>
-        ))}
+        {metalGroups(prices).flatMap(({ value, label, rows }) => [
+          <Grid key={value} size={12}><Typography variant="h6">{label}</Typography></Grid>,
+          ...rows.map((p, i) => (
+            <Grid key={p.karat_id} size={{ xs: 12, sm: 6, lg: 4 }}>
+              <StatCard
+                tone={TONES[i % TONES.length]}
+                label={`${p.karat} · ${p.metal === 'silver' ? '1 gram' : '1 pound'}`}
+                value={p.pound_price !== null ? formatAmount(p.pound_price) : '—'}
+                note={p.pound_price !== null
+                  ? p.metal === 'silver' ? undefined : `1 gram ${formatMoney(p.gram_price)} · ${p.is_today ? `today ${formatTime(p.effective_at)}` : formatDateTime(p.effective_at)}`
+                  : 'No price entered yet'}
+                trend={p.change_percent}
+                onClick={() => setKaratId(p.karat_id)}
+              />
+            </Grid>
+          )),
+        ])}
       </Grid>
 
       {prices.length > 0 && (
         <SectionCard icon={<ShowChartIcon fontSize="small" />} title="Price history">
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
-            <TextField select label="Karat" value={karatId} onChange={(e) => setKaratId(e.target.value)} sx={{ width: 140 }}>
-              {prices.map((p) => <MenuItem key={p.karat_id} value={p.karat_id}>{p.karat}</MenuItem>)}
+            <TextField select label="Karat / grade" value={karatId} onChange={(e) => setKaratId(e.target.value)} sx={{ width: 180 }}>
+              {karatMenuItems(prices, { idKey: 'karat_id', nameKey: 'karat' })}
             </TextField>
             <Box sx={{ flexGrow: 1 }} />
             <Box sx={{ display: 'flex', gap: 0.5, p: 0.5, bgcolor: stone[50], border: `1px solid ${stone[100]}`, borderRadius: 999 }}>
@@ -219,16 +223,17 @@ export default function GoldPricesPage() {
           </Box>
 
           {historyLoading && <LinearProgress sx={{ mb: 1 }} />}
-          {!historyLoading && <PriceHistoryChart rows={history} karat={selected?.karat} />}
+          {!historyLoading && <PriceHistoryChart rows={history} karat={selected?.karat} metal={selected?.metal} />}
 
           <Typography sx={{ fontWeight: 600, mt: 3, mb: 1 }}>All {selected?.karat} price updates</Typography>
           <TableContainer sx={{ maxHeight: 420 }}>
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow>
+                  <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                   <TableCell>Date & time</TableCell>
-                  <TableCell align="right">Pound price</TableCell>
-                  <TableCell align="right">Gram price</TableCell>
+                  <TableCell align="right">{selected?.metal === 'silver' ? 'Gram price' : 'Pound price'}</TableCell>
+                  {selected?.metal !== 'silver' && <TableCell align="right">Gram price</TableCell>}
                   <TableCell align="right">Change</TableCell>
                   <TableCell>Entered by</TableCell>
                   <TableCell>Note</TableCell>
@@ -236,13 +241,14 @@ export default function GoldPricesPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {pageRows.map((h) => {
+                {pageRows.map((h, i) => {
                   const change = changeOf(h);
                   return (
                     <TableRow key={h.id} hover>
+                      <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDateTime(h.effective_at)}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 600 }}>{formatMoney(h.pound_price)}</TableCell>
-                      <TableCell align="right">{formatMoney(h.gram_price)}</TableCell>
+                      {selected?.metal !== 'silver' && <TableCell align="right">{formatMoney(h.gram_price)}</TableCell>}
                       <TableCell align="right" sx={{ color: change > 0 ? 'success.main' : change < 0 ? 'error.main' : 'text.secondary', whiteSpace: 'nowrap' }}>
                         {change === null ? '—' : `${change > 0 ? '▲' : change < 0 ? '▼' : ''} ${formatPercent(change)}`}
                       </TableCell>
@@ -255,7 +261,7 @@ export default function GoldPricesPage() {
                   );
                 })}
                 {!historyLoading && !history.length && (
-                  <TableRow><TableCell colSpan={7} align="center" sx={{ py: 3, color: 'text.secondary' }}>No prices in this period</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} align="center" sx={{ py: 3, color: 'text.secondary' }}>No prices in this period</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>

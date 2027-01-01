@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
-import { dateSchema, gramsSchema, optionalText } from '../../utils/validation.js';
+import { dateSchema, gramsSchema, optionalPhone, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { binRecord } from '../../utils/recycleBin.js';
 import { adminApproval } from '../../utils/changeGuard.js';
@@ -17,7 +17,7 @@ const round3 = (n) => Math.round(n * 1000) / 1000;
 
 const craftsmanSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(150),
-  phone: optionalText(30),
+  phone: optionalPhone,
   address: optionalText(255),
   opening_gold_g: gramsSchema('opening gold').refine((v) => v >= -100000, 'Too small').default(0),
   opening_gold_karat_id: z.coerce.number().int().positive().optional().nullable(),

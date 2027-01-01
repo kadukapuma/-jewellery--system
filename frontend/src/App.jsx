@@ -18,6 +18,9 @@ import PurchasesPage from './pages/purchasing/PurchasesPage';
 import PurchaseFormPage from './pages/purchasing/PurchaseFormPage';
 import PurchaseDetailPage from './pages/purchasing/PurchaseDetailPage';
 import SupplierPaymentsPage from './pages/purchasing/SupplierPaymentsPage';
+import PurchaseReturnsPage from './pages/purchasing/PurchaseReturnsPage';
+import PurchaseReturnFormPage from './pages/purchasing/PurchaseReturnFormPage';
+import PurchaseReturnDetailPage from './pages/purchasing/PurchaseReturnDetailPage';
 import CraftJobsPage from './pages/workshop/CraftJobsPage';
 import CraftsmenPage from './pages/workshop/CraftsmenPage';
 import RepairsPage from './pages/repairs/RepairsPage';
@@ -30,6 +33,12 @@ import InvoicePage from './pages/sales/InvoicePage';
 import CustomersPage from './pages/sales/CustomersPage';
 import SalesmenPage from './pages/sales/SalesmenPage';
 import CustomerPaymentsPage from './pages/sales/CustomerPaymentsPage';
+import SalesReturnsPage from './pages/sales/SalesReturnsPage';
+import SalesReturnFormPage from './pages/sales/SalesReturnFormPage';
+import SalesReturnDetailPage from './pages/sales/SalesReturnDetailPage';
+import AdvanceOrdersPage from './pages/sales/AdvanceOrdersPage';
+import AdvanceOrderPage from './pages/sales/AdvanceOrderPage';
+import AdvanceReceiptPage from './pages/sales/AdvanceReceiptPage';
 import SettingsPage from './pages/admin/SettingsPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import FinanceOverviewPage from './pages/finance/FinanceOverviewPage';
@@ -38,6 +47,9 @@ import CashBankPage from './pages/finance/CashBankPage';
 import BankAccountsPage from './pages/finance/BankAccountsPage';
 import DangerZonePage from './pages/admin/DangerZonePage';
 import DayEndPage from './pages/day-end/DayEndPage';
+import TodayTransactionsPage from './pages/today/TodayTransactionsPage';
+import TodayModulePage from './pages/today/TodayModulePage';
+import { TODAY_PERMS } from './pages/today/todayModules';
 import MyRequestsPage from './pages/MyRequestsPage';
 
 export default function App() {
@@ -58,6 +70,9 @@ export default function App() {
           <Route path="purchases" element={<RequirePermission perm="purchases.view"><PurchasesPage /></RequirePermission>} />
           <Route path="purchases/new" element={<RequirePermission perm="purchases.create"><PurchaseFormPage /></RequirePermission>} />
           <Route path="purchases/:id" element={<RequirePermission perm="purchases.view"><PurchaseDetailPage /></RequirePermission>} />
+          <Route path="purchases/:id/return" element={<RequirePermission perm="purchase_returns.create"><PurchaseReturnFormPage /></RequirePermission>} />
+          <Route path="purchase-returns" element={<RequirePermission perm="purchase_returns.view"><PurchaseReturnsPage /></RequirePermission>} />
+          <Route path="purchase-returns/:id" element={<RequirePermission perm="purchase_returns.view"><PurchaseReturnDetailPage /></RequirePermission>} />
           <Route path="supplier-payments" element={<RequirePermission perm="supplier_payments.view"><SupplierPaymentsPage /></RequirePermission>} />
           <Route path="craft-jobs" element={<RequirePermission perm="craft_jobs.view"><CraftJobsPage /></RequirePermission>} />
           <Route path="repairs" element={<RequirePermission perm="repairs.view"><RepairsPage /></RequirePermission>} />
@@ -68,12 +83,20 @@ export default function App() {
           <Route path="pos" element={<RequirePermission perm="sales.create"><PosPage /></RequirePermission>} />
           <Route path="sales" element={<RequirePermission perm="sales.view"><SalesPage /></RequirePermission>} />
           <Route path="sales/:id" element={<RequirePermission perm={['sales.view', 'sales.reprint']}><InvoicePage /></RequirePermission>} />
+          <Route path="sales/:id/return" element={<RequirePermission perm="sales_returns.create"><SalesReturnFormPage /></RequirePermission>} />
+          <Route path="sales-returns" element={<RequirePermission perm="sales_returns.view"><SalesReturnsPage /></RequirePermission>} />
+          <Route path="sales-returns/:id" element={<RequirePermission perm="sales_returns.view"><SalesReturnDetailPage /></RequirePermission>} />
+          <Route path="advance-orders" element={<RequirePermission perm="advance_orders.view"><AdvanceOrdersPage /></RequirePermission>} />
+          <Route path="advance-orders/:id" element={<RequirePermission perm="advance_orders.view"><AdvanceOrderPage /></RequirePermission>} />
+          <Route path="advance-orders/:id/receipts/:paymentId" element={<RequirePermission perm="advance_orders.view"><AdvanceReceiptPage /></RequirePermission>} />
           <Route path="customers" element={<RequirePermission perm="customers.view"><CustomersPage /></RequirePermission>} />
           <Route path="salesmen" element={<RequirePermission perm="salesmen.view"><SalesmenPage /></RequirePermission>} />
           <Route path="customer-payments" element={<RequirePermission perm="customer_payments.view"><CustomerPaymentsPage /></RequirePermission>} />
-          <Route path="reports" element={<RequirePermission perm={['reports.sales', 'reports.profit', 'reports.stock', 'reports.wastage', 'reports.customer_balances', 'reports.supplier_balances', 'reports.craftsman_balances']}><ReportsPage /></RequirePermission>} />
+          <Route path="reports" element={<RequirePermission perm={['reports.sales', 'reports.profit', 'reports.stock', 'reports.wastage', 'reports.customer_balances', 'reports.supplier_balances', 'reports.craftsman_balances', 'reports.sales_returns', 'reports.purchase_returns']}><ReportsPage /></RequirePermission>} />
           <Route path="finance" element={<RequirePermission perm="finance.view"><FinanceOverviewPage /></RequirePermission>} />
           <Route path="expenses" element={<RequirePermission perm="expenses.view"><ExpensesPage /></RequirePermission>} />
+          <Route path="today" element={<RequirePermission perm={TODAY_PERMS}><TodayTransactionsPage /></RequirePermission>} />
+          <Route path="today/:key" element={<RequirePermission perm={TODAY_PERMS}><TodayModulePage /></RequirePermission>} />
           <Route path="day-end" element={<RequirePermission perm="day_end.view"><DayEndPage /></RequirePermission>} />
           <Route path="cash-bank"element={<RequirePermission perm="finance.view"><CashBankPage /></RequirePermission>} />
           <Route path="bank-accounts" element={<RequirePermission perm="bank_accounts.view"><BankAccountsPage /></RequirePermission>} />

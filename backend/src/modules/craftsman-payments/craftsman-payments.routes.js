@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
+import { registered } from '../../utils/changeGuard.js';
 import { dateSchema, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, runCancel, sendCancel } from '../../utils/cancelEffects.js';
@@ -62,7 +63,7 @@ router.get('/', requirePermission('craftsman_account.view'), async (req, res) =>
   res.json({ total, sum_amount: Number(amount), payments: rows });
 });
 
-router.post('/', requirePermission('craftsman_payments.create'), async (req, res) => {
+router.post('/', requirePermission('craftsman_payments.create'), registered('craftsman_payments.create', async (req, res) => {
   const data = createSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     await assertDayOpen(conn, data.payment_date);
@@ -83,9 +84,9 @@ router.post('/', requirePermission('craftsman_payments.create'), async (req, res
     return result.insertId;
   });
   res.status(201).json(await findPayment(pool, id));
-});
+}));
 
-router.post('/:id/cancel', requirePermission('craftsman_payments.cancel'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('craftsman_payments.cancel'), registered('craftsman_payments.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'craftsman_payments', recordId: id }, async (conn, fx) => {
@@ -100,7 +101,7 @@ router.post('/:id/cancel', requirePermission('craftsman_payments.cancel'), async
     await writeAudit(conn, req, { action: 'cancel', table: 'craftsman_payments', recordId: id, oldValues: { payment_no: payment.payment_no, amount: payment.amount }, newValues: { reason } });
   });
   await sendCancel(res, outcome, () => findPayment(pool, id));
-});
+}));
 
 cancelledRecordRoutes(router, {
   table: 'craftsman_payments',

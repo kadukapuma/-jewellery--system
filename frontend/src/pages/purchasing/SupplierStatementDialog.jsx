@@ -59,7 +59,9 @@ export default function SupplierStatementDialog({ supplierId, onClose, onPay }) 
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(e.date)}</TableCell>
                     <TableCell>{e.ref}</TableCell>
                     <TableCell sx={{ color: 'text.secondary' }}>
-                      {e.type === 'payment' ? (PAYMENT_METHODS[e.detail?.split(' · ')[0]] || '') + (e.detail?.includes(' · ') ? ` · ${e.detail.split(' · ')[1]}` : '') : e.detail && `Invoice ${e.detail}`}
+                      {e.type === 'payment' || e.type === 'refund'
+                        ? (e.type === 'refund' ? 'Money back · ' : '') + (PAYMENT_METHODS[e.detail?.split(' · ')[0]] || '') + (e.detail?.includes(' · ') ? ` · ${e.detail.split(' · ')[1]}` : '')
+                        : e.type === 'return' ? `Returned from ${e.detail}` : e.detail && `Invoice ${e.detail}`}
                     </TableCell>
                     <TableCell align="right">{e.amount > 0 ? formatMoney(e.amount) : ''}</TableCell>
                     <TableCell align="right">{e.amount < 0 ? formatMoney(-e.amount) : ''}</TableCell>

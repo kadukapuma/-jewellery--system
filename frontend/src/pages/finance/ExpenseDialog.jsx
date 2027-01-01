@@ -3,7 +3,7 @@ import { Alert, Button, DialogActions, DialogContent, DialogTitle, Grid, MenuIte
 import Dialog from '../../components/Dialog';
 import FormSection from '../../components/FormSection';
 import TextField from '../../components/TextField';
-import api, { errorMessage, fieldErrors } from '../../api/client';
+import api, { errorMessage, fieldErrors, reportingSave } from '../../api/client';
 import { useNotify } from '../../components/Notify';
 import { PAYMENT_METHODS, todayYmd } from '../../utils/payments';
 import BankAccountPicker from '../../components/BankAccountPicker';
@@ -11,12 +11,17 @@ import { needsBankAccount, refreshBankAccounts } from '../../utils/bankAccounts'
 
 // Records a shop expense (rent, salaries, electricity ...). Paid in cash comes out of cash in hand,
 // anything else out of the bank.
-export default function ExpenseDialog({ onClose, onSaved }) {
+// editing: an expense to change completely (reporting database only).
+export default function ExpenseDialog({ editing, onClose, onSaved }) {
   const notify = useNotify();
   const [categories, setCategories] = useState([]);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => (editing ? {
+    expense_date: String(editing.expense_date).slice(0, 10), category_id: editing.category_id, paid_to: editing.paid_to || '',
+    amount: editing.amount, method: editing.method, bank_account_id: editing.bank_account_id || '',
+    reference_no: editing.reference_no || '', notes: editing.notes || '',
+  } : {
     expense_date: todayYmd(), category_id: '', paid_to: '', amount: '', method: 'cash', bank_account_id: '', reference_no: '', notes: '',
-  });
+  }));
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,11 +48,12 @@ export default function ExpenseDialog({ onClose, onSaved }) {
     if (Object.keys(e).length) return;
     setBusy(true);
     try {
-      const res = await api.post('/expenses', {
-        ...form, amount: Number(form.amount), bank_account_id: needsBankAccount(form.method) ? form.bank_account_id : null,
-      });
+      const body = { ...form, amount: Number(form.amount), bank_account_id: needsBankAccount(form.method) ? form.bank_account_id : null };
+      const res = editing
+        ? await reportingSave('expense', editing.id, { ...body, date: form.expense_date })
+        : await api.post('/expenses', body);
       refreshBankAccounts();
-      notify(`Expense ${res.data.expense_no} saved`);
+      notify(`Expense ${editing ? editing.expense_no : res.data.expense_no} saved`);
       onSaved(res.data);
     } catch (err) {
       setErrors(fieldErrors(err));
@@ -63,7 +69,7 @@ export default function ExpenseDialog({ onClose, onSaved }) {
 
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>New expense</DialogTitle>
+      <DialogTitle>{editing ? `Edit ${editing.expense_no}` : 'New expense'}</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <FormSection title="Expense">

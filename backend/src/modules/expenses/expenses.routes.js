@@ -8,7 +8,7 @@ import { PAYMENT_METHODS, dateSchema, optionalText } from '../../utils/validatio
 import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, runCancel, sendCancel } from '../../utils/cancelEffects.js';
 import { cancelledRecordRoutes } from '../../utils/cancelledRecords.js';
-import { adminApproval } from '../../utils/changeGuard.js';
+import { adminApproval, registered } from '../../utils/changeGuard.js';
 import { nextDocumentNumber } from '../../utils/sequences.js';
 import { BANK_JOIN_SQL, BANK_LABEL_SQL, bankAccountIdField, resolveBankAccount } from '../../utils/bankAccount.js';
 
@@ -110,7 +110,7 @@ router.get('/:id', requirePermission('expenses.view'), async (req, res) => {
   res.json(await findExpense(pool, parseId(req.params.id)));
 });
 
-router.post('/', requirePermission('expenses.create'), async (req, res) => {
+router.post('/', requirePermission('expenses.create'), registered('expenses.create', async (req, res) => {
   const data = createSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     await assertDayOpen(conn, data.expense_date);
@@ -128,9 +128,9 @@ router.post('/', requirePermission('expenses.create'), async (req, res) => {
     return result.insertId;
   });
   res.status(201).json(await findExpense(pool, id));
-});
+}));
 
-router.post('/:id/cancel', requirePermission('expenses.cancel'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('expenses.cancel'), registered('expenses.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'expenses', recordId: id }, async (conn) => {
@@ -144,7 +144,7 @@ router.post('/:id/cancel', requirePermission('expenses.cancel'), async (req, res
     await writeAudit(conn, req, { action: 'cancel', table: 'expenses', recordId: id, oldValues: { expense_no: expense.expense_no, amount: expense.amount }, newValues: { reason } });
   });
   await sendCancel(res, outcome, () => findExpense(pool, id));
-});
+}));
 
 cancelledRecordRoutes(router, {
   table: 'expenses',

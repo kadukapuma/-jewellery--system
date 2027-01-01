@@ -2,6 +2,7 @@ import { pool, withTransaction } from '../config/db.js';
 import { accountBalances } from '../modules/finance/finance.service.js';
 import { goldByKarat } from '../modules/craftsmen/craftsmen.gold.js';
 import { writeAudit } from './audit.js';
+import { FREE_ADVANCE_WHERE, FREE_AMOUNT_SQL } from '../modules/customer-payments/customer-payments.service.js';
 import { HttpError } from './httpError.js';
 
 // What a cancel changes besides the record itself: stock, refunds, advances, bills owed again,
@@ -31,9 +32,8 @@ export function cancelReason(req, { required = false } = {}) {
 async function customerState(conn, id) {
   const [[c]] = await conn.query(
     `SELECT c.name, b.balance,
-            (SELECT COALESCE(SUM(p.amount - COALESCE((SELECT SUM(a.amount) FROM customer_payment_allocations a WHERE a.payment_id = p.id), 0)), 0)
-             FROM customer_payments p WHERE p.customer_id = c.id AND p.status = 'active'
-               AND (p.repair_id IS NULL OR EXISTS (SELECT 1 FROM repair_orders ro WHERE ro.id = p.repair_id AND ro.status = 'cancelled'))) AS advance
+            (SELECT COALESCE(SUM(${FREE_AMOUNT_SQL('p')}), 0)
+             FROM customer_payments p WHERE p.customer_id = c.id AND ${FREE_ADVANCE_WHERE('p')}) AS advance
      FROM customers c JOIN v_customer_balances b ON b.customer_id = c.id WHERE c.id = ?`,
     [id],
   );

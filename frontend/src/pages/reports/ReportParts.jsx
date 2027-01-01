@@ -1,3 +1,5 @@
+import { formatDate, formatMoney } from '../../utils/format';
+import { downloadCsv } from '../../utils/csv';
 import { Box, Button, ButtonBase, Card, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
 import { stone } from '../../theme';
@@ -13,6 +15,14 @@ export const PRESETS = [
   { key: '7d', label: '7 days', range: () => { const d = new Date(); d.setDate(d.getDate() - 6); return [ymd(d), todayYmd()]; } },
   { key: 'month', label: 'This month', range: () => { const d = new Date(); return [ymd(new Date(d.getFullYear(), d.getMonth(), 1)), todayYmd()]; } },
   { key: '30d', label: '30 days', range: () => { const d = new Date(); d.setDate(d.getDate() - 29); return [ymd(d), todayYmd()]; } },
+  { key: 'previous', label: 'Last month', range: () => {
+    const d = new Date();
+    return [ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1)), ymd(new Date(d.getFullYear(), d.getMonth(), 0))];
+  } },
+  { key: 'quarter', label: 'This quarter', range: () => {
+    const d = new Date();
+    return [ymd(new Date(d.getFullYear(), 3 * Math.floor(d.getMonth() / 3), 1)), todayYmd()];
+  } },
   { key: 'year', label: 'This year', range: () => [`${new Date().getFullYear()}-01-01`, todayYmd()] },
 ];
 
@@ -48,27 +58,31 @@ export function ReportTable({ title, columns, rows, footer, onCsv, empty = 'Noth
   const first = pager.page * pager.rowsPerPage;
   const offPage = (i) => i < first || i >= first + pager.rowsPerPage;
   return (
-    <Card sx={{ mb: 2.5, breakInside: 'avoid' }}>
+    <Card data-report-table={title} sx={{ mb: 2.5, '@media print': { overflow: 'visible' } }}>
       <Box sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 1.5, pb: 0.5 }}>
         <Typography sx={{ fontWeight: 600, flexGrow: 1 }}>{title}</Typography>
         {onCsv && rows.length > 0 && <CsvButton onClick={onCsv} />}
       </Box>
-      <TableContainer sx={{ maxHeight }}>
+      <TableContainer sx={{ maxHeight, '@media print': { maxHeight: 'none', overflow: 'visible' } }}>
         <Table size="small" stickyHeader={!!maxHeight}>
           <TableHead>
             <TableRow>{columns.map((c) => <TableCell key={c.label} align={c.align}>{c.label}</TableCell>)}</TableRow>
           </TableHead>
           <TableBody>
             {rows.map((r, i) => (
-              <TableRow key={r.id ?? r.key ?? i} hover sx={offPage(i) ? { '@media screen': { display: 'none' } } : undefined}>
-                {columns.map((c) => <TableCell key={c.label} align={c.align} sx={{ whiteSpace: c.nowrap ? 'nowrap' : undefined }}>{c.render(r)}</TableCell>)}
+              <TableRow key={r.id ?? r.key ?? i} hover sx={{ ...(r.metalSubtotal && { bgcolor: 'action.hover', '& td': { fontWeight: 700 } }), ...(offPage(i) && { '@media screen': { display: 'none' } }) }}>
+                {columns.map((c, index) => (
+                  <TableCell key={c.label} align={c.align} sx={{ whiteSpace: c.nowrap ? 'nowrap' : undefined }}>
+                    {r.metalSubtotal && index === 0 ? r.label : r.metalSubtotal && c.align !== 'right' ? null : c.render(r)}
+                  </TableCell>
+                ))}
               </TableRow>
             ))}
             {!rows.length && (
               <TableRow><TableCell colSpan={columns.length} align="center" sx={{ py: 3, color: 'text.secondary' }}>{empty}</TableCell></TableRow>
             )}
             {footer && rows.length > 0 && (
-              <TableRow sx={{ '& td': { fontWeight: 700 } }}>
+              <TableRow data-total="" sx={{ '& td': { fontWeight: 700 } }}>
                 {columns.map((c, i) => <TableCell key={c.label} align={c.align} sx={{ whiteSpace: 'nowrap' }}>{footer[i] ?? ''}</TableCell>)}
               </TableRow>
             )}
@@ -78,4 +92,20 @@ export function ReportTable({ title, columns, rows, footer, onCsv, empty = 'Noth
       {rows.length > 0 && <TablePager {...pager} />}
     </Card>
   );
+}
+
+export function DailyTable({ data, sales = false, filename }) {
+  const key = sales ? 'bills' : 'returns';
+  const label = sales ? 'Bills' : 'Returns';
+  const rows = data.by_day;
+  return <ReportTable title={sales ? 'Sales by day' : 'Returns by day'} rows={rows}
+    columns={[
+      { label: 'Date', render: r => formatDate(r.day) },
+      { label, align: 'right', render: r => r[key] },
+      { label: 'Amount', align: 'right', render: r => formatMoney(r.total) },
+    ]}
+    footer={['Total', data.totals[key], formatMoney(data.totals.total)]}
+    onCsv={() => downloadCsv(filename, [
+      { label: 'Date', value: r => r.day }, { label, value: r => r[key] }, { label: 'Amount', value: r => r.total },
+    ], rows)} />;
 }

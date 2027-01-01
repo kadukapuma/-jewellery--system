@@ -107,6 +107,12 @@ export default function StockDialog({ item: initial, onClose, onChanged }) {
           </Box>
         )}
 
+        {ready && item.reserved_qty > 0 && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            {item.reserved_qty} of {item.stock_qty} piece(s) are kept for customers on {item.reserved_order_no}.
+            {' '}Only {Math.max(0, item.stock_qty - item.reserved_qty)} can be taken out until that order is handed over or cancelled.
+          </Alert>
+        )}
         {canAdjust ? (
           <Box sx={{ p: 2, mb: 3, bgcolor: stone[50], borderRadius: '18px' }}>
             <Grid container spacing={2} sx={{ alignItems: 'flex-start' }}>
@@ -137,9 +143,9 @@ export default function StockDialog({ item: initial, onClose, onChanged }) {
               </Grid>
             </Grid>
           </Box>
-        ) : item.status === 'with_craftsman' && (
+        ) : item.status === 'with_craftsman' ? (
           <Alert severity="info" sx={{ mb: 2 }}>This item is with a craftsman. Stock can be changed after it comes back.</Alert>
-        )}
+        ) : null}
 
         <Typography sx={{ fontWeight: 600, mb: 1 }}>History</Typography>
         {loading && <LinearProgress />}

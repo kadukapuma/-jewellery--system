@@ -19,4 +19,4 @@ export function todayYmd() {
 
 // Labels for showing a customer receipt's method. 'old_gold' is the value of gold taken in:
 // never picked by hand, so it is not in PAYMENT_METHODS (the dropdowns).
-export const METHOD_LABELS = { ...PAYMENT_METHODS, old_gold: 'Old gold' };
+export const METHOD_LABELS = { ...PAYMENT_METHODS, old_gold: 'Old Gold / Silver' };

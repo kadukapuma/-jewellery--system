@@ -1,3 +1,4 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, InputAdornment, MenuItem, Switch,
@@ -155,7 +156,7 @@ export function ReceiveRepairDialog({ onClose, onSaved }) {
               <Grid size={{ xs: 12 }}>{f.field('item_description', 'Item', { required: true, placeholder: 'Ladies ring with red stone' })}</Grid>
               <Grid size={{ xs: 12, sm: 6 }}>{f.field('weight_in_g', 'Weight now', { required: true, ...grams, helperText: 'Weigh it in front of the customer' })}</Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
-                {f.field('karat_id', 'Karat', { select: true, helperText: 'If known', children: [<MenuItem key="" value="">Not known</MenuItem>, ...karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>)] })}
+                {f.field('karat_id', 'Karat / Silver grade', { select: true, helperText: 'If known', children: [<MenuItem key="" value="">Not known</MenuItem>, ...karatMenuItems(karats)] })}
               </Grid>
               <Grid size={{ xs: 12 }}>{f.field('work_to_do', 'Work to do', { placeholder: 'Resize to 7, fix the clasp, polish' })}</Grid>
             </FormSection>
@@ -182,7 +183,7 @@ export function ReceiveRepairDialog({ onClose, onSaved }) {
   );
 }
 
-// 2. Give it to a craftsman, with any shop gold to add.
+// 2. Give it to a craftsman, with any shop metal to add.
 export function GiveRepairDialog({ repair, onClose, onSaved }) {
   const notify = useNotify();
   const [craftsmen, setCraftsmen] = useState([]);
@@ -205,7 +206,7 @@ export function GiveRepairDialog({ repair, onClose, onSaved }) {
     const e = {};
     if (!f.form.craftsman_id) e.craftsman_id = 'Choose a craftsman';
     if (extra < 0) e.extra_gold_g = 'Cannot be negative';
-    if (extra > 0 && !f.form.karat_id) e.karat_id = 'Choose the karat of the gold added';
+    if (extra > 0 && !f.form.karat_id) e.karat_id = 'Choose the karat of the metal added';
     f.setErrors(e);
     if (Object.keys(e).length) return;
     f.submit(async () => {
@@ -233,23 +234,23 @@ export function GiveRepairDialog({ repair, onClose, onSaved }) {
           <Grid size={{ xs: 12, sm: 6 }}>{f.field('given_date', 'Date given', dateProps)}</Grid>
           <Grid size={{ xs: 12, sm: 6 }}>{f.field('craftsman_fee', 'Craftsman fee', { ...amount, helperText: 'What you pay him (can change when it is back)' })}</Grid>
         </FormSection>
-        <FormSection title="Shop gold added (if any)">
+        <FormSection title="Shop metal added (if any)">
           <Grid size={{ xs: 12, sm: 6 }}>{f.field('extra_gold_g', 'Extra gold', { ...grams, placeholder: '0', helperText: 'The customer pays for it' })}</Grid>
           <Grid size={{ xs: 12, sm: 6 }}>
-            {f.field('karat_id', 'Karat', { select: true, required: extra > 0, children: karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>) })}
+            {f.field('karat_id', 'Karat / Silver grade', { select: true, required: extra > 0, children: karatMenuItems(karats) })}
           </Grid>
           {extra > 0 && holds > 0 && (
             <Grid size={{ xs: 12 }}>
               <Box sx={{ bgcolor: gold[50], border: `1px solid ${gold[200]}`, borderRadius: '14px', px: 2, py: 1.2 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{craftsman.name} already holds {formatWeight(holds)} of {karatName}</Typography>
-                  <FormControlLabel sx={{ mr: 0 }} label={<Typography variant="body2">Use the gold he already has</Typography>}
+                  <FormControlLabel sx={{ mr: 0 }} label={<Typography variant="body2">Use the metal he already has</Typography>}
                     control={<Switch size="small" checked={useHeld} onChange={(e) => setUseHeld(e.target.checked)} />} />
                 </Box>
                 <Typography variant="caption" color="text.secondary">
                   {useHeld
-                    ? heldUsed >= extra ? `All ${formatWeight(extra)} comes from his gold · no new gold to give` : `${formatWeight(heldUsed)} from his gold · give ${formatWeight(round3(extra - heldUsed))} of new gold`
-                    : `Not used · give all ${formatWeight(extra)} as new gold`}
+                    ? heldUsed >= extra ? `All ${formatWeight(extra)} comes from his metal · no new metal to give` : `${formatWeight(heldUsed)} from his metal · give ${formatWeight(round3(extra - heldUsed))} of new metal`
+                    : `Not used · give all ${formatWeight(extra)} as new metal`}
                 </Typography>
               </Box>
             </Grid>
@@ -302,14 +303,14 @@ export function RepairBackDialog({ repair, onClose, onSaved }) {
           <Grid size={{ xs: 12, sm: 6 }}>
             <SummaryBox rows={[
               ['Weight in', formatWeight(repair.weight_in_g)],
-              ...(extra > 0 ? [['Shop gold added', formatWeight(extra)]] : []),
+              ...(extra > 0 ? [['Shop metal added', formatWeight(extra)]] : []),
               ['Expected', formatWeight(expected)],
               ['Weight now', back > 0 ? formatWeight(back) : '—'],
               ...(diff ? [['Difference', diff.text, diff.color]] : []),
             ]}>
               {short > extra && (
                 <Alert severity="warning" sx={{ mt: 1.5 }}>
-                  {formatWeight(round3(short - extra))} of the customer’s own gold is missing. Check with {repair.craftsman_name}.
+                  {formatWeight(round3(short - extra))} of the customer’s own metal is missing. Check with {repair.craftsman_name}.
                 </Alert>
               )}
             </SummaryBox>
@@ -335,7 +336,7 @@ export function DeliverRepairDialog({ repair, onClose, onSaved }) {
     pay: '', method: 'cash', reference_no: '', cheque_date: '',
   });
 
-  // Shop gold added is charged at today's rate (can be changed).
+  // Shop metal added is charged at today's rate (can be changed).
   useEffect(() => {
     if (!(extra > 0) || !repair.karat_id || !can('gold_prices.view')) return;
     api.get('/gold-prices/current').then((res) => {
@@ -399,7 +400,7 @@ export function DeliverRepairDialog({ repair, onClose, onSaved }) {
               <Grid size={{ xs: 12, sm: 6 }}>{f.field('repair_charge', 'Repair charge', { ...amount, helperText: `Estimated ${formatMoney(repair.estimated_charge)}` })}</Grid>
               {extra > 0 && (
                 <Grid size={{ xs: 12, sm: 6 }}>
-                  {f.field('gold_charge', `Gold added (${formatWeight(extra)})`, { ...amount, helperText: gramPrice ? `${formatWeight(extra)} × ${formatMoney(gramPrice)} today` : 'Shop gold put in the piece' })}
+                  {f.field('gold_charge', `Metal added (${formatWeight(extra)})`, { ...amount, helperText: gramPrice ? `${formatWeight(extra)} × ${formatMoney(gramPrice)} today` : 'Shop metal put in the piece' })}
                 </Grid>
               )}
             </FormSection>
@@ -411,7 +412,7 @@ export function DeliverRepairDialog({ repair, onClose, onSaved }) {
           <Grid size={{ xs: 12, md: 5 }}>
             <SummaryBox rows={[
               ['Weight in', formatWeight(repair.weight_in_g)],
-              ...(extra > 0 ? [['Shop gold added', formatWeight(extra)]] : []),
+              ...(extra > 0 ? [['Shop metal added', formatWeight(extra)]] : []),
               ['Back from craftsman', formatWeight(repair.weight_back_g)],
               ['Weight now', out > 0 ? formatWeight(out) : '—'],
               ...(diff ? [['Since it came back', diff.text, diff.color]] : []),

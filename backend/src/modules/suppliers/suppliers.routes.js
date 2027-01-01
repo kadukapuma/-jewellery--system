@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
-import { optionalEmail, optionalText } from '../../utils/validation.js';
+import { optionalEmail, optionalPhone, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { binRecord } from '../../utils/recycleBin.js';
 import { adminApproval } from '../../utils/changeGuard.js';
@@ -12,7 +12,7 @@ const router = Router();
 
 const supplierSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(150),
-  phone: optionalText(30),
+  phone: optionalPhone,
   email: optionalEmail,
   address: optionalText(255),
   opening_balance: z.coerce.number().min(-1e12).max(1e12).default(0),
@@ -61,8 +61,14 @@ router.get('/:id/statement', requirePermission('suppliers.view', 'supplier_payme
      SELECT 'payment', sp.id, sp.payment_no, CONCAT(sp.method, IFNULL(CONCAT(' · ', sp.reference_no), '')), sp.payment_date,
             -sp.amount, sp.created_at
      FROM supplier_payments sp WHERE sp.supplier_id = ? AND sp.status = 'active'
+     UNION ALL
+     SELECT 'return', r.id, r.return_no, p.purchase_no, r.return_date, -r.total_amount, r.created_at
+     FROM purchase_returns r JOIN purchases p ON p.id = r.purchase_id WHERE r.supplier_id = ? AND r.status = 'active'
+     UNION ALL
+     SELECT 'refund', r.id, r.return_no, CONCAT(r.method, IFNULL(CONCAT(' · ', r.reference_no), '')), r.return_date, r.received_amount, r.created_at
+     FROM purchase_returns r WHERE r.supplier_id = ? AND r.status = 'active' AND r.received_amount > 0
      ORDER BY date, created_at`,
-    [supplier.id, supplier.id],
+    [supplier.id, supplier.id, supplier.id, supplier.id],
   );
   let running = Number(supplier.opening_balance);
   const entries = rows.map((r) => {

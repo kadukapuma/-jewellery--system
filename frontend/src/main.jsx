@@ -5,6 +5,9 @@ import { ColorModeProvider } from './ColorMode';
 import { AuthProvider } from './auth/AuthContext';
 import { NotifyProvider } from './components/Notify';
 import App from './App';
+import { installEnterToNext } from './components/enterToNext';
+
+installEnterToNext();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

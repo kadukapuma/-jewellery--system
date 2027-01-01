@@ -10,6 +10,8 @@
     "db:fresh": "node --env-file=.env scripts/db-init.js --fresh",
     "db:migrate": "node --env-file=.env scripts/db-migrate.js",
     "db:seed": "node --env-file=.env scripts/seed-admin.js",
+    "report:setup": "node --env-file=.env scripts/report-db-setup.js",
+    "report:sync": "node --env-file=.env scripts/report-sync.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -19,6 +21,7 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "mysql2": "^3.24.6",
+    "undici": "^7.30.5",
     "zod": "^4.6.7"
   }
 }

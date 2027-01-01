@@ -12,6 +12,10 @@ const router = Router();
 
 const categorySchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(100),
+  // Item codes of this category start with it: RNG -> RNG-0001.
+  code_prefix: z.string().trim().toUpperCase()
+    .min(1, 'Code is required').max(6, 'At most 6 characters')
+    .regex(/^[A-Z0-9]+$/, 'Letters and numbers only'),
   category_type: z.enum(['jewellery', 'biscuit', 'other'], { error: 'Choose a type' }),
   description: optionalText(255),
   is_active: z.boolean(),
@@ -32,7 +36,7 @@ router.get('/', requirePermission('categories.view', 'items.view'), async (req, 
   const [rows] = await pool.query(
     `SELECT c.*,
             (SELECT COUNT(*) FROM items i WHERE i.category_id = c.id) AS item_count,
-            (SELECT COALESCE(SUM(i.stock_qty), 0) FROM items i WHERE i.category_id = c.id AND i.status = 'in_stock') AS in_stock_qty
+            (SELECT COALESCE(SUM(i.stock_qty), 0) FROM items i WHERE i.category_id = c.id AND i.status IN ('in_stock', 'reserved')) AS in_stock_qty
      FROM categories c ORDER BY c.name`,
   );
   res.json(rows.map((r) => ({ ...toCategory(r), in_stock_qty: Number(r.in_stock_qty) })));
@@ -42,8 +46,8 @@ router.post('/', requirePermission('categories.create'), async (req, res) => {
   const data = categorySchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     const [result] = await conn.query(
-      'INSERT INTO categories (name, category_type, description, is_active) VALUES (?, ?, ?, ?)',
-      [data.name, data.category_type, data.description, data.is_active ? 1 : 0],
+      'INSERT INTO categories (name, code_prefix, category_type, description, is_active) VALUES (?, ?, ?, ?, ?)',
+      [data.name, data.code_prefix, data.category_type, data.description, data.is_active ? 1 : 0],
     );
     await writeAudit(conn, req, { action: 'create', table: 'categories', recordId: result.insertId, newValues: data });
     return result.insertId;
@@ -56,8 +60,8 @@ router.put('/:id', requirePermission('categories.edit'), adminApproval('categori
   const data = categorySchema.parse(req.body);
   await withTransaction(async (conn) => {
     const before = await findCategory(conn, id);
-    await conn.query('UPDATE categories SET name = ?, category_type = ?, description = ?, is_active = ? WHERE id = ?', [
-      data.name, data.category_type, data.description, data.is_active ? 1 : 0, id,
+    await conn.query('UPDATE categories SET name = ?, code_prefix = ?, category_type = ?, description = ?, is_active = ? WHERE id = ?', [
+      data.name, data.code_prefix, data.category_type, data.description, data.is_active ? 1 : 0, id,
     ]);
     await writeAudit(conn, req, { action: 'update', table: 'categories', recordId: id, oldValues: before, newValues: data });
   });

@@ -2,7 +2,12 @@
 
 export const DEFAULT_GRAMS_PER_POUND = 8;
 
-// 1 pound (sovereign) price -> 1 gram price, rounded to cents.
+// Gold is quoted per pound. Silver is quoted per gram.
+export function priceBasisGrams(metal, gramsPerPound = DEFAULT_GRAMS_PER_POUND) {
+  return metal === 'silver' ? 1 : gramsPerPound;
+}
+
+// The divisor is the price basis in grams (1 for silver).
 export function gramFromPound(poundPrice, gramsPerPound = DEFAULT_GRAMS_PER_POUND) {
   if (!(gramsPerPound > 0)) throw new Error('grams per pound must be above 0');
   return Math.round((poundPrice * 100) / gramsPerPound) / 100;

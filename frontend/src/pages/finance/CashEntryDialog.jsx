@@ -4,7 +4,7 @@ import Dialog from '../../components/Dialog';
 import FormSection from '../../components/FormSection';
 import TextField from '../../components/TextField';
 import BankAccountPicker from '../../components/BankAccountPicker';
-import api, { errorMessage, fieldErrors } from '../../api/client';
+import api, { errorMessage, fieldErrors, reportingSave } from '../../api/client';
 import { useNotify } from '../../components/Notify';
 import { formatMoney } from '../../utils/format';
 import { todayYmd } from '../../utils/payments';
@@ -13,12 +13,16 @@ import { refreshBankAccounts, useBankAccounts } from '../../utils/bankAccounts';
 
 // Money that is not a sale, purchase or expense: opening balances, owner capital / drawings,
 // cash <-> bank and bank <-> bank transfers. Bank money always names the bank account.
-export default function CashEntryDialog({ balances, onClose, onSaved }) {
+// editing: an entry to change completely (reporting database only).
+export default function CashEntryDialog({ balances, editing, onClose, onSaved }) {
   const notify = useNotify();
   const { accounts } = useBankAccounts();
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => (editing ? {
+    entry_date: String(editing.entry_date).slice(0, 10), entry_type: editing.entry_type, account: editing.account || 'cash',
+    bank_account_id: editing.bank_account_id || '', to_bank_account_id: editing.to_bank_account_id || '', amount: editing.amount, notes: editing.notes || '',
+  } : {
     entry_date: todayYmd(), entry_type: 'opening', account: 'cash', bank_account_id: '', to_bank_account_id: '', amount: '', notes: '',
-  });
+  }));
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,7 +55,7 @@ export default function CashEntryDialog({ balances, onClose, onSaved }) {
     setError('');
     const e = {};
     if (!(Number(form.amount) > 0)) e.amount = 'Enter an amount above 0';
-    else if (takenFrom && takenFrom.balance != null && Number(form.amount) > takenFrom.balance) e.amount = `Only ${formatMoney(takenFrom.balance)} in ${takenFrom.label}`;
+    else if (!editing && takenFrom && takenFrom.balance != null && Number(form.amount) > takenFrom.balance) e.amount = `Only ${formatMoney(takenFrom.balance)} in ${takenFrom.label}`;
     if (!form.entry_date) e.entry_date = 'Enter a date';
     if (usesBank && !form.bank_account_id) e.bank_account_id = 'Choose the bank account';
     if (isTransfer && !form.to_bank_account_id) e.to_bank_account_id = 'Choose the account to put the money into';
@@ -59,14 +63,17 @@ export default function CashEntryDialog({ balances, onClose, onSaved }) {
     if (Object.keys(e).length) return;
     setBusy(true);
     try {
-      const res = await api.post('/finance/cash-entries', {
+      const body = {
         ...form,
         amount: Number(form.amount),
         bank_account_id: usesBank ? form.bank_account_id : null,
         to_bank_account_id: isTransfer ? form.to_bank_account_id : null,
-      });
+      };
+      const res = editing
+        ? await reportingSave('cash_entry', editing.id, { ...body, date: form.entry_date })
+        : await api.post('/finance/cash-entries', body);
       refreshBankAccounts();
-      notify(`Entry ${res.data.entry_no} saved`);
+      notify(`Entry ${editing ? editing.entry_no : res.data.entry_no} saved`);
       onSaved(res.data);
     } catch (err) {
       setErrors(fieldErrors(err));
@@ -82,7 +89,7 @@ export default function CashEntryDialog({ balances, onClose, onSaved }) {
 
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>New cash / bank entry</DialogTitle>
+      <DialogTitle>{editing ? `Edit ${editing.entry_no}` : 'New cash / bank entry'}</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <FormSection title="Entry" hint={type.hint}>

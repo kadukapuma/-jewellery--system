@@ -1,3 +1,4 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
 import {
   Alert, Button, DialogActions, DialogContent, DialogTitle, Grid, InputAdornment, MenuItem, Typography,
@@ -11,8 +12,8 @@ import { todayYmd } from '../../utils/payments';
 import { heldByKaratText, heldOfKarat } from './heldGold';
 
 const TYPES = {
-  gold_returned: 'Gold given back to the shop',
-  extra_issue: 'Extra gold given to the craftsman',
+  gold_returned: 'Metal given back to the shop',
+  extra_issue: 'Extra metal given to the craftsman',
   adjustment: 'Correction (+ or −)',
 };
 
@@ -35,7 +36,7 @@ export default function GoldAdjustmentDialog({ craftsman, onClose, onSaved }) {
 
   const w = Number(form.weight_g) || 0;
   const signed = form.txn_type === 'extra_issue' ? Math.abs(w) : form.txn_type === 'gold_returned' ? -Math.abs(w) : w;
-  // Held gold is kept per karat, so "after" is for the karat chosen.
+  // Held metal is kept per karat, so "after" is for the karat chosen.
   const after = Math.round((heldOfKarat(craftsman, form.karat_id) + signed) * 1000) / 1000;
   const karatName = karats.find((k) => k.id === form.karat_id)?.name;
 
@@ -49,7 +50,7 @@ export default function GoldAdjustmentDialog({ craftsman, onClose, onSaved }) {
     setBusy(true);
     try {
       await api.post(`/craftsmen/${craftsman.id}/gold-adjustments`, { ...form, weight_g: w });
-      notify('Gold account updated');
+      notify('Metal account updated');
       onSaved();
     } catch (err) {
       setErrors(fieldErrors(err));
@@ -62,7 +63,7 @@ export default function GoldAdjustmentDialog({ craftsman, onClose, onSaved }) {
   return (
     <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>
-        Gold movement – {craftsman.name}
+        Metal movement – {craftsman.name}
         <Typography variant="body2" color="text.secondary">
           Holds {craftsman.gold_by_karat?.length ? heldByKaratText(craftsman.gold_by_karat) : formatWeight(craftsman.gold_held_g)} now
         </Typography>
@@ -76,8 +77,8 @@ export default function GoldAdjustmentDialog({ craftsman, onClose, onSaved }) {
             </TextField>
           </Grid>
           <Grid size={{ xs: 6 }}>
-            <TextField select label="Karat" value={form.karat_id} onChange={set('karat_id')} error={!!errors.karat_id} helperText={errors.karat_id}>
-              {karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>)}
+            <TextField select label="Karat / Silver grade" value={form.karat_id} onChange={set('karat_id')} error={!!errors.karat_id} helperText={errors.karat_id}>
+              {karatMenuItems(karats)}
             </TextField>
           </Grid>
           <Grid size={{ xs: 6 }}>

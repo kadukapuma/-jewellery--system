@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { env } from './config/env.js';
-import { authenticate, requireAdmin, requirePasswordChanged } from './middleware/auth.js';
+import {
+  authenticate, blockInReporting, requireAdmin, requirePasswordChanged, useReportingDb, viewOnlyInReporting,
+} from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import usersRoutes from './modules/users/users.routes.js';
@@ -28,16 +30,23 @@ import customersRoutes from './modules/customers/customers.routes.js';
 import salesmenRoutes from './modules/salesmen/salesmen.routes.js';
 import salesRoutes from './modules/sales/sales.routes.js';
 import customerPaymentsRoutes from './modules/customer-payments/customer-payments.routes.js';
+import salesReturnsRoutes from './modules/sales-returns/sales-returns.routes.js';
+import purchaseReturnsRoutes from './modules/purchase-returns/purchase-returns.routes.js';
 import reportsRoutes from './modules/reports/reports.routes.js';
 import financeRoutes from './modules/finance/finance.routes.js';
 import bankAccountsRoutes from './modules/bank-accounts/bank-accounts.routes.js';
 import expensesRoutes from './modules/expenses/expenses.routes.js';
 import dayEndRoutes from './modules/day-end/day-end.routes.js';
+import todayRoutes from './modules/today/today.routes.js';
 import repairsRoutes from './modules/repairs/repairs.routes.js';
+import advanceOrdersRoutes from './modules/advance-orders/advance-orders.routes.js';
 import oldGoldRoutes from './modules/old-gold/old-gold.routes.js';
 import helpdeskRoutes from './modules/helpdesk/helpdesk.routes.js';
+import announcementRoutes from './modules/helpdesk/announcements.routes.js';
 import assistantRoutes from './modules/assistant/assistant.routes.js';
 import dangerZoneRoutes, { myRequestsRouter } from './modules/danger-zone/danger-zone.routes.js';
+import reportingRoutes from './modules/reporting/reporting.routes.js';
+import postingRoutes from './modules/reporting/posting.routes.js';
 
 const app = express();
 
@@ -50,10 +59,13 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', authRoutes);
 
 // Everything below needs a logged-in user who has finished any forced password change.
-const secured = [authenticate, requirePasswordChanged];
-app.use('/api/users', secured, usersRoutes);
-app.use('/api/roles', secured, rolesRoutes);
-app.use('/api/permissions', secured, permissionsRoutes);
+// Reporting users are switched to the reporting database here (see useReportingDb).
+const secured = [authenticate, requirePasswordChanged, useReportingDb];
+// Real users / roles: reporting users may only look.
+const liveOnly = [...secured, viewOnlyInReporting];
+app.use('/api/users', liveOnly, usersRoutes);
+app.use('/api/roles', liveOnly, rolesRoutes);
+app.use('/api/permissions', liveOnly, permissionsRoutes);
 app.use('/api/activity', secured, activityRoutes);
 app.use('/api/dashboard', secured, dashboardRoutes);
 app.use('/api/karats', secured, karatsRoutes);
@@ -61,7 +73,7 @@ app.use('/api/gold-prices', secured, goldPricesRoutes);
 app.use('/api/categories', secured, categoriesRoutes);
 app.use('/api/items', secured, itemsRoutes);
 app.use('/api/tags', secured, tagsRoutes);
-app.use('/api/settings', secured, settingsRoutes);
+app.use('/api/settings', liveOnly, settingsRoutes);
 app.use('/api/suppliers', secured, suppliersRoutes);
 app.use('/api/purchases', secured, purchasesRoutes);
 app.use('/api/supplier-payments', secured, supplierPaymentsRoutes);
@@ -72,17 +84,25 @@ app.use('/api/customers', secured, customersRoutes);
 app.use('/api/salesmen', secured, salesmenRoutes);
 app.use('/api/sales', secured, salesRoutes);
 app.use('/api/customer-payments', secured, customerPaymentsRoutes);
+app.use('/api/sales-returns', secured, salesReturnsRoutes);
+app.use('/api/purchase-returns', secured, purchaseReturnsRoutes);
 app.use('/api/reports', secured, reportsRoutes);
 app.use('/api/finance', secured, financeRoutes);
 app.use('/api/bank-accounts', secured, bankAccountsRoutes);
 app.use('/api/expenses', secured, expensesRoutes);
 app.use('/api/day-end', secured, dayEndRoutes);
+app.use('/api/today', secured, todayRoutes);
 app.use('/api/repairs', secured, repairsRoutes);
+app.use('/api/advance-orders', secured, advanceOrdersRoutes);
 app.use('/api/old-gold', secured, oldGoldRoutes);
 app.use('/api/helpdesk', secured, helpdeskRoutes);
+app.use('/api/v1/help-desk/announcements', secured, announcementRoutes);
 app.use('/api/assistant', secured, assistantRoutes);
 app.use('/api/danger-zone', secured, requireAdmin, dangerZoneRoutes);
 app.use('/api/change-requests', secured, myRequestsRouter);
+// Admin only, on the real system: choose which transactions go to the reporting database.
+app.use('/api/reporting-posts', secured, blockInReporting, requireAdmin, postingRoutes);
+app.use('/api/reporting', secured, reportingRoutes);
 
 // On the server, the API also serves the built React app (frontend/dist), so one Node app runs everything.
 // Any non-API page (e.g. /finance after a refresh) gets index.html and React Router takes over.

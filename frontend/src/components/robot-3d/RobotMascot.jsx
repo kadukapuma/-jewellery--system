@@ -11,6 +11,7 @@
  *   autoWave     wave by itself every few seconds (default: true)
  *   jetpack      build a jetpack on its back (default: false); see control.jetpack / thrust
  *   jetColor     colour of the jetpack thrusters (any CSS hex colour, default: "#058875")
+ *   santaHat     wear a Christmas hat instead of the antenna (default: false)
  *   control      optional ref to an object the page writes to every frame:
  *                  pose     'idle' | 'hi' (both hands up) | 'bye' (waving)
  *                  move     -1..1, leans and spins the wheels (e.g. scroll speed)
@@ -75,18 +76,25 @@ function isLowEnd() {
 }
 
 // Shown instead of the 3D robot when WebGL is not available, so it can still be clicked.
-function FlatRobot({ accent }) {
+function FlatRobot({ accent, santaHat }) {
   return (
     <svg viewBox="0 0 100 108" width="100%" height="100%" aria-hidden="true" style={{ display: "block" }}>
       <ellipse cx="50" cy="103" rx="24" ry="3.5" fill="#000" opacity="0.12" />
-      <line x1="50" y1="10" x2="50" y2="20" stroke="#0c0f0d" strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx="50" cy="8" r="4.5" fill={accent} />
+      {!santaHat && <line x1="50" y1="10" x2="50" y2="20" stroke="#0c0f0d" strokeWidth="2.5" strokeLinecap="round" />}
+      {!santaHat && <circle cx="50" cy="8" r="4.5" fill={accent} />}
       <rect x="18" y="20" width="64" height="48" rx="20" fill="#f3f6f4" stroke="#d5e2dc" strokeWidth="1.5" />
       <rect x="25" y="28" width="50" height="30" rx="13" fill="#0c0f0d" />
       <rect x="35" y="37" width="8" height="12" rx="4" fill={accent} />
       <rect x="57" y="37" width="8" height="12" rx="4" fill={accent} />
       <rect x="30" y="70" width="40" height="24" rx="10" fill="#f3f6f4" stroke="#d5e2dc" strokeWidth="1.5" />
       <circle cx="50" cy="82" r="4" fill={accent} opacity="0.85" />
+      {santaHat && (
+        <g>
+          <path d="M30 22 C34 8 48 2 60 6 C68 9 72 14 74 20 L70 22 Z" fill="#d0202a" />
+          <circle cx="74" cy="21" r="5" fill="#fff" />
+          <rect x="26" y="19" width="48" height="8" rx="4" fill="#fff" />
+        </g>
+      )}
     </svg>
   );
 }
@@ -99,6 +107,7 @@ export default function RobotMascot({
   autoWave = true,
   jetpack = false,
   jetColor = "#058875",
+  santaHat = false,
   control,
   className,
   style,
@@ -109,12 +118,12 @@ export default function RobotMascot({
   useEffect(() => {
     if (!holder.current || failed) return undefined;
     const robot = startRobot(holder.current, {
-      accent, interactive, shadow, autoWave, jetpack, jetColor, control: control && control.current,
+      accent, interactive, shadow, autoWave, jetpack, jetColor, santaHat, control: control && control.current,
       onFail: () => setFailed(true),
     });
     if (!robot) setFailed(true);
     return () => robot && robot.dispose();
-  }, [accent, interactive, shadow, autoWave, jetpack, jetColor, control, failed]);
+  }, [accent, interactive, shadow, autoWave, jetpack, jetColor, santaHat, control, failed]);
 
   return (
     <div
@@ -124,7 +133,7 @@ export default function RobotMascot({
       aria-label="Animated robot mascot"
       style={{ width: size, maxWidth: "100%", aspectRatio: "1 / 1.08", ...style }}
     >
-      {failed && <FlatRobot accent={accent} />}
+      {failed && <FlatRobot accent={accent} santaHat={santaHat} />}
     </div>
   );
 }
@@ -151,7 +160,7 @@ function startRobot(container, options) {
  * ------------------------------------------------------------------ */
 function mountRobot(container, options) {
   const opts = Object.assign(
-    { accent: "#22e06b", interactive: true, shadow: true, autoWave: true, jetpack: false, jetColor: "#058875", control: null },
+    { accent: "#22e06b", interactive: true, shadow: true, autoWave: true, jetpack: false, jetColor: "#058875", santaHat: false, control: null },
     options || {}
   );
   const ctl = opts.control || {};
@@ -424,6 +433,43 @@ function mountRobot(container, options) {
   bulbHalo.position.y = 0.6;
   antenna.add(bulb, bulbHalo);
 
+  /* ---- Santa hat (replaces the antenna while worn) ---- */
+  let hatTip = null;
+  if (opts.santaHat) {
+    antenna.visible = false;
+    const felt = track(new THREE.MeshPhysicalMaterial({
+      color: 0xd0202a, roughness: 0.78, metalness: 0, sheen: 1, sheenColor: new THREE.Color(0xff6b6b), sheenRoughness: 0.6,
+    }));
+    const fur = track(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 }));
+    const hat = new THREE.Group();
+    // sits on the crown of the skull, tipped slightly back and to one side
+    hat.position.set(0, 0.9 + 0.6, -0.04);
+    hat.rotation.set(-0.12, 0, 0.1);
+    head.add(hat);
+    // fluffy brim
+    const brim = mesh(geo(new THREE.TorusGeometry(0.8, 0.15, 20, 56)), fur);
+    brim.rotation.x = Math.PI / 2;
+    brim.scale.set(1, 0.96, 1);
+    hat.add(brim);
+    // lower part of the cone
+    hat.add(mesh(geo(new THREE.CylinderGeometry(0.42, 0.78, 0.72, 40)), felt, 0, 0.36, 0));
+    hat.add(ball(felt, 0.42, 0, 0.72, 0, 1, 0.35, 1)); // hides the joint when the tip sways
+    // floppy tip: a cone bent sideways and down, with a pom-pom on the end
+    hatTip = new THREE.Group();
+    hatTip.position.y = 0.72;
+    hat.add(hatTip);
+    const tipGeo = new THREE.ConeGeometry(0.42, 0.95, 32, 10);
+    tipGeo.translate(0, 0.475, 0);
+    const tp = tipGeo.attributes.position;
+    for (let i = 0; i < tp.count; i++) {
+      const s = tp.getY(i) / 0.95;
+      tp.setXY(i, tp.getX(i) + 0.62 * s * s, tp.getY(i) * (1 - 0.3 * s * s));
+    }
+    tipGeo.computeVertexNormals();
+    hatTip.add(mesh(geo(tipGeo), felt));
+    hatTip.add(ball(fur, 0.2, 0.62, 0.95 * 0.7, 0));
+  }
+
   /* ---- jetpack: two thrusters strapped to the back, with flames ---- */
   // ctl.jetpack (0/1) puts it on or drops it off; ctl.thrust (0..1) lights the flames.
   const JET = { y: 0.72, z: -0.66 };
@@ -654,6 +700,11 @@ function mountRobot(container, options) {
     bulbHalo.scale.setScalar(1.5 * pulse);
     bulb.scale.setScalar(0.16 * (0.95 + 0.08 * pulse));
     chest.scale.setScalar(0.8 + 0.3 * pulse);
+    if (hatTip) {
+      // the floppy tip swings with the head and bounces when it jumps / waddles
+      hatTip.rotation.z = Math.sin(t * 2.6 + 0.5) * 0.08 * idle - head.rotation.z * 1.2 + lean * 0.25 - jumpY * 0.5 + rock * 0.15;
+      hatTip.rotation.x = Math.sin(t * 1.9) * 0.05 * idle;
+    }
 
     /* eyes: follow, blink, squint when happy */
     if (now > nextBlink && !reduceMotion) { blinkStart = now; nextBlink = now + 2.2 + Math.random() * 3.5; }

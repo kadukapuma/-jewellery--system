@@ -31,9 +31,9 @@ async function salesSection(db, d) {
     day,
   );
   const [byKarat] = await db.query(
-    `SELECT k.name AS label, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
+    `SELECT k.name AS label, k.metal, SUM(sl.qty) AS pieces, SUM(sl.billed_weight_g) AS weight_g, SUM(sl.line_total) AS amount
      FROM sale_lines sl JOIN sales s ON s.id = sl.sale_id JOIN karats k ON k.id = sl.karat_id
-     WHERE s.status = 'completed' AND ${ON_DAY('s.sale_date')} GROUP BY k.id ORDER BY amount DESC`,
+     WHERE s.status = 'completed' AND ${ON_DAY('s.sale_date')} GROUP BY k.id, k.metal ORDER BY k.metal, amount DESC`,
     day,
   );
   const [byCategory] = await db.query(
@@ -75,12 +75,13 @@ async function salesSection(db, d) {
 async function receiptsSection(db, d) {
   const [rows] = await db.query(
     `SELECT p.id, p.receipt_no, p.payment_date, COALESCE(c.name, 'Walk-in') AS customer, p.method, p.reference_no, p.amount,
-            s.invoice_no, rp.repair_no,
+            s.invoice_no, rp.repair_no, ao.order_no AS advance_order_no,
             (s.id IS NOT NULL AND s.sale_date >= ? AND s.sale_date < DATE_ADD(?, INTERVAL 1 DAY)) AS with_todays_bill
      FROM customer_payments p
      LEFT JOIN customers c ON c.id = p.customer_id
      LEFT JOIN sales s ON s.id = p.sale_id
      LEFT JOIN repair_orders rp ON rp.id = p.repair_id
+     LEFT JOIN advance_orders ao ON ao.id = p.advance_order_id
      WHERE p.status = 'active' AND p.method <> 'old_gold' AND ${ON_DAY('p.payment_date')}
      ORDER BY p.payment_date, p.id`,
     [d, d, d, d],
@@ -130,6 +131,38 @@ async function purchasesSection(db, d) {
   };
 }
 
+// Items customers brought back today and items sent back to suppliers today.
+async function returnsSection(db, d) {
+  const [sales] = await db.query(
+    `SELECT r.id, r.return_no, r.sale_id, s.invoice_no, COALESCE(c.name, 'Walk-in') AS customer, r.total, r.deduction,
+            r.refund_mode, r.refund_method, r.refund_amount, r.credited_amount, r.reason,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM sales_return_lines rl WHERE rl.return_id = r.id) AS pieces
+     FROM sales_returns r JOIN sales s ON s.id = r.sale_id LEFT JOIN customers c ON c.id = r.customer_id
+     WHERE r.status = 'active' AND ${ON_DAY('r.return_date')} ORDER BY r.id`,
+    [d, d],
+  );
+  const [purchases] = await db.query(
+    `SELECT r.id, r.return_no, r.purchase_id, p.purchase_no, s.name AS supplier, r.total_weight_g, r.total_amount,
+            r.settlement, r.method, r.received_amount, r.credited_amount, r.reason,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM purchase_return_lines rl WHERE rl.return_id = r.id) AS pieces
+     FROM purchase_returns r JOIN purchases p ON p.id = r.purchase_id JOIN suppliers s ON s.id = r.supplier_id
+     WHERE r.status = 'active' AND r.return_date = ? ORDER BY r.id`,
+    [d],
+  );
+  const sl = num2(sales, ['total', 'deduction', 'refund_amount', 'credited_amount']).map((r) => ({ ...r, pieces: Number(r.pieces) }));
+  const pl = num3(num2(purchases, ['total_amount', 'received_amount', 'credited_amount']), ['total_weight_g']).map((r) => ({ ...r, pieces: Number(r.pieces) }));
+  return {
+    totals: {
+      sales_returns: sl.length, sales_returns_total: round2(sum(sl, 'total')), refunded: round2(sum(sl, 'refund_amount')),
+      credited: round2(sum(sl, 'credited_amount')), sales_return_pieces: sum(sl, 'pieces'),
+      purchase_returns: pl.length, purchase_returns_total: round2(sum(pl, 'total_amount')), received: round2(sum(pl, 'received_amount')),
+      purchase_return_weight_g: round3(sum(pl, 'total_weight_g')), purchase_return_pieces: sum(pl, 'pieces'),
+    },
+    sales: sl,
+    purchases: pl,
+  };
+}
+
 async function expensesSection(db, d) {
   const [rows] = await db.query(
     `SELECT e.id, e.expense_no, ec.name AS category, e.paid_to, e.method, e.amount, e.notes
@@ -154,14 +187,14 @@ async function expensesSection(db, d) {
 
 async function craftsmenSection(db, d) {
   const [issued] = await db.query(
-    `SELECT j.id, j.job_no, j.job_type, c.name AS craftsman, cat.name AS category, k.name AS karat, j.description,
+    `SELECT j.id, j.job_no, j.job_type, c.name AS craftsman, cat.name AS category, k.name AS karat, k.metal, j.description,
             j.issued_weight_g, j.craftsman_fee, j.status
      FROM craft_jobs j JOIN craftsmen c ON c.id = j.craftsman_id JOIN categories cat ON cat.id = j.category_id JOIN karats k ON k.id = j.karat_id
      WHERE j.issue_date = ? ORDER BY j.id`,
     [d],
   );
   const [completed] = await db.query(
-    `SELECT j.id, j.job_no, c.name AS craftsman, cat.name AS category, k.name AS karat, j.description,
+    `SELECT j.id, j.job_no, c.name AS craftsman, cat.name AS category, k.name AS karat, k.metal, j.description,
             j.issued_weight_g, j.returned_weight_g, j.wastage_g, j.craftsman_fee, i.item_code
      FROM craft_jobs j JOIN craftsmen c ON c.id = j.craftsman_id JOIN categories cat ON cat.id = j.category_id
      JOIN karats k ON k.id = j.karat_id LEFT JOIN items i ON i.id = j.item_id
@@ -176,7 +209,7 @@ async function craftsmenSection(db, d) {
   );
   // Gold given / taken back outside the normal issue -> return -> wastage of a job.
   const [adjustments] = await db.query(
-    `SELECT l.id, c.name AS craftsman, k.name AS karat, l.txn_type, l.weight_g, l.notes, j.job_no
+    `SELECT l.id, c.name AS craftsman, k.name AS karat, k.metal, l.txn_type, l.weight_g, l.notes, j.job_no
      FROM craftsman_gold_ledger l JOIN craftsmen c ON c.id = l.craftsman_id JOIN karats k ON k.id = l.karat_id
      LEFT JOIN craft_jobs j ON j.id = l.craft_job_id
      WHERE l.txn_date = ? AND l.txn_type IN ('extra_issue', 'gold_returned', 'adjustment') ORDER BY l.id`,
@@ -237,6 +270,36 @@ async function repairsSection(db, d) {
   };
 }
 
+// Advance orders (pieces kept for a customer) opened, handed over or cancelled on the day.
+// Their money is already in receipts (customer_payments.advance_order_id); refunds are in cash & bank.
+async function advanceOrdersSection(db, d) {
+  const [rows] = await db.query(
+    `SELECT o.id, o.order_no, c.name AS customer, o.status, s.invoice_no, s.total AS sale_total,
+            o.order_date = ? AS opened_today, o.released_date = ? AS released_today, o.cancel_date = ? AS cancelled_today,
+            o.deduction, o.refund_amount, o.credited_amount, o.refund_method,
+            (SELECT GROUP_CONCAT(i.item_code ORDER BY l.id SEPARATOR ', ') FROM advance_order_lines l JOIN items i ON i.id = l.item_id WHERE l.order_id = o.id) AS items
+     FROM advance_orders o JOIN customers c ON c.id = o.customer_id LEFT JOIN sales s ON s.id = o.sale_id
+     WHERE o.order_date = ? OR o.released_date = ? OR o.cancel_date = ?
+     ORDER BY o.id`,
+    [d, d, d, d, d, d],
+  );
+  const list = num2(rows, ['sale_total', 'deduction', 'refund_amount', 'credited_amount'])
+    .map((r) => ({ ...r, opened_today: !!r.opened_today, released_today: !!r.released_today, cancelled_today: !!r.cancelled_today }));
+  const cancelled = list.filter((r) => r.cancelled_today && r.status === 'cancelled');
+  const [[open]] = await db.query("SELECT COUNT(*) AS n FROM advance_orders WHERE status = 'active'");
+  return {
+    totals: {
+      opened: list.filter((r) => r.opened_today).length,
+      released: list.filter((r) => r.released_today && r.status === 'released').length,
+      cancelled: cancelled.length,
+      refunded: round2(sum(cancelled, 'refund_amount')),
+      kept: round2(sum(cancelled, 'deduction')),
+      open_now: Number(open.n),
+    },
+    list,
+  };
+}
+
 // Customers' old gold taken in on the day: bought for cash, kept as credit, or exchanged on a bill.
 async function oldGoldSection(db, d) {
   const [rows] = await db.query(
@@ -249,10 +312,10 @@ async function oldGoldSection(db, d) {
     [d],
   );
   const [byKarat] = await db.query(
-    `SELECT k.name AS label, COUNT(*) AS pieces, SUM(l.net_weight_g) AS weight_g, SUM(l.value) AS amount
+    `SELECT k.name AS label, k.metal, COUNT(*) AS pieces, SUM(l.net_weight_g) AS weight_g, SUM(l.value) AS amount
      FROM old_gold_lines l JOIN old_gold_receipts g ON g.id = l.receipt_id JOIN karats k ON k.id = l.karat_id
      WHERE g.status = 'active' AND g.receipt_date = ?
-     GROUP BY k.id ORDER BY k.sort_order, k.id`,
+     GROUP BY k.id, k.metal ORDER BY k.metal, k.sort_order, k.id`,
     [d],
   );
   const list = num3(num2(rows, ['total_value']), ['total_net_weight_g']).map((r) => ({ ...r, pieces: Number(r.pieces) }));
@@ -282,14 +345,14 @@ async function stockSection(db, d, showCost) {
     [d, d],
   );
   const [added] = await db.query(
-    `SELECT i.id, i.item_code, i.name, c.name AS category, k.name AS karat, i.source, i.net_weight_g, i.stock_qty, i.cost_price, i.status
+    `SELECT i.id, i.item_code, i.name, c.name AS category, k.name AS karat, k.metal, i.source, i.net_weight_g, i.stock_qty, i.cost_price, i.status
      FROM items i JOIN categories c ON c.id = i.category_id JOIN karats k ON k.id = i.karat_id
      WHERE ${ON_DAY('i.created_at')} ORDER BY i.id`,
     [d, d],
   );
   const [[inStock]] = await db.query(
     `SELECT COALESCE(SUM(stock_qty), 0) AS pieces, COALESCE(SUM(net_weight_g * stock_qty), 0) AS net_g
-     FROM items WHERE status = 'in_stock' AND stock_qty > 0`,
+     FROM items WHERE status IN ('in_stock', 'reserved') AND stock_qty > 0`, // pieces kept for customers are still the shop's
   );
   const types = num3(byType, ['weight_in_g', 'weight_out_g']).map((r) => ({ ...r, pieces_in: Number(r.pieces_in), pieces_out: Number(r.pieces_out) }));
   return {
@@ -371,6 +434,14 @@ async function profitSection(db, d, expensesTotal) {
      WHERE s.status = 'completed' AND ${ON_DAY('s.sale_date')}`,
     [d, d],
   );
+  // Pieces brought back today: their revenue and cost come off (a deduction kept by the shop stays as revenue).
+  const [returned] = await db.query(
+    `SELECT c.name AS category, -rl.qty AS qty, -rl.amount * r.total / NULLIF(r.gross_amount, 0) AS revenue, -rl.unit_cost * rl.qty AS cost, 1 AS is_return
+     FROM sales_return_lines rl JOIN sales_returns r ON r.id = rl.return_id JOIN items i ON i.id = rl.item_id JOIN categories c ON c.id = i.category_id
+     WHERE r.status = 'active' AND ${ON_DAY('r.return_date')}`,
+    [d, d],
+  );
+  lines.push(...returned);
   const byCategory = new Map();
   let revenue = 0;
   let cost = 0;
@@ -380,7 +451,7 @@ async function profitSection(db, d, expensesTotal) {
     const c = round2(l.cost);
     revenue += r;
     cost += c;
-    if (c <= 0) noCost += 1;
+    if (c <= 0 && !l.is_return) noCost += 1;
     const g = byCategory.get(l.category) || { label: l.category, pieces: 0, revenue: 0, cost: 0, profit: 0 };
     g.pieces += Number(l.qty);
     g.revenue = round2(g.revenue + r);
@@ -402,6 +473,17 @@ async function profitSection(db, d, expensesTotal) {
     cost += c;
     byCategory.set('Repairs', { label: 'Repairs', pieces: Number(rep.n), revenue: r, cost: c, profit: round2(r - c) });
   }
+  // Advance orders cancelled today: the deduction the shop kept is income with no cost.
+  const [[kept]] = await db.query(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(deduction), 0) AS amount FROM advance_orders
+     WHERE status = 'cancelled' AND cancel_date = ? AND deduction > 0`,
+    [d],
+  );
+  if (Number(kept.n) > 0) {
+    const r = round2(kept.amount);
+    revenue += r;
+    byCategory.set('Advance order deductions', { label: 'Advance order deductions', pieces: Number(kept.n), revenue: r, cost: 0, profit: r });
+  }
   revenue = round2(revenue);
   cost = round2(cost);
   const gross = round2(revenue - cost);
@@ -420,9 +502,11 @@ export async function buildDaySummary(db, date, { showCost = false } = {}) {
   const sales = await salesSection(db, date);
   const receipts = await receiptsSection(db, date);
   const purchases = await purchasesSection(db, date);
+  const returns = await returnsSection(db, date);
   const expenses = await expensesSection(db, date);
   const craftsmen = await craftsmenSection(db, date);
   const repairs = await repairsSection(db, date);
+  const advanceOrders = await advanceOrdersSection(db, date);
   const oldGold = await oldGoldSection(db, date);
   const stock = await stockSection(db, date, showCost);
   const cash = await cashSection(db, date);
@@ -432,12 +516,14 @@ export async function buildDaySummary(db, date, { showCost = false } = {}) {
     headline: {
       sales: sales.totals.total,
       bills: sales.totals.bills,
+      sales_returns: returns.totals.sales_returns_total,
+      net_sales: round2(sales.totals.total - returns.totals.sales_returns_total),
       money_in: cash.trading_in,
       money_out: cash.trading_out,
       net_cash_flow: round2(cash.trading_in - cash.trading_out),
       expected_cash: cash.accounts.cash.closing,
       net_profit: profit ? profit.net_profit : null,
     },
-    sales, receipts, purchases, expenses, craftsmen, repairs, old_gold: oldGold, stock, cash, profit,
+    sales, receipts, purchases, returns, expenses, craftsmen, repairs, advance_orders: advanceOrders, old_gold: oldGold, stock, cash, profit,
   };
 }

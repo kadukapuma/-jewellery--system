@@ -9,10 +9,11 @@ import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, grams, runCancel, sendCancel } from '../../utils/cancelEffects.js';
 import { cancelledRecordRoutes } from '../../utils/cancelledRecords.js';
 import { snapshot } from '../../utils/recycleBin.js';
-import { adminApproval } from '../../utils/changeGuard.js';
-import { nextDocumentNumber } from '../../utils/sequences.js';
+import { adminApproval, registered } from '../../utils/changeGuard.js';
+import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { getCurrentPrice } from '../gold-prices/gold-prices.service.js';
 import { goldHeldOfKarat } from '../craftsmen/craftsmen.gold.js';
+import { notFreeReason, syncReservedStatus } from '../items/items.service.js';
 
 const router = Router();
 
@@ -152,7 +153,7 @@ async function lockSavedItem(conn, data) {
   const [[item]] = await conn.query('SELECT * FROM items WHERE id = ? FOR UPDATE', [data.item_id]);
   if (!item) throw new HttpError(400, 'Saved item not found');
   if (data.job_type === 'rework') {
-    if (item.status !== 'in_stock' || item.stock_qty < 1) throw new HttpError(400, `${item.item_code} is not in stock`);
+    if (notFreeReason(item, 1)) throw new HttpError(400, notFreeReason(item, 1));
   } else if (data.job_type === 'make_item' && item.stock_qty === 0) {
     const [[openRework]] = await conn.query(
       "SELECT job_no FROM craft_jobs WHERE item_id = ? AND status = 'issued' AND job_type = 'rework' LIMIT 1",
@@ -165,7 +166,7 @@ async function lockSavedItem(conn, data) {
 
 // Give gold to a craftsman. The gold is loose gold, or one piece / biscuit taken from stock.
 // For a rework the saved piece itself (plus any extra loose gold) is what is given.
-router.post('/', requirePermission('craft_jobs.create'), async (req, res) => {
+router.post('/', requirePermission('craft_jobs.create'), registered('craft_jobs.create', async (req, res) => {
   const data = issueSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     await assertDayOpen(conn, data.issue_date);
@@ -200,7 +201,8 @@ router.post('/', requirePermission('craft_jobs.create'), async (req, res) => {
     if (data.source_item_id) {
       if (data.source_item_id === saved?.id) throw new HttpError(400, 'The gold cannot come from the item being made');
       const [[src]] = await conn.query('SELECT * FROM items WHERE id = ? FOR UPDATE', [data.source_item_id]);
-      if (!src || src.status !== 'in_stock' || src.stock_qty < 1) throw new HttpError(400, 'The gold item is not in stock');
+      if (!src || !['in_stock', 'reserved'].includes(src.status) || src.stock_qty < 1) throw new HttpError(400, 'The gold item is not in stock');
+      if (notFreeReason(src, 1)) throw new HttpError(400, notFreeReason(src, 1));
       if (src.karat_id !== data.karat_id) throw new HttpError(400, 'The gold item is a different karat from the job');
       // Only the new gold comes from the item; the rest is gold he already has.
       const fromItem = round3(data.issued_weight_g - held);
@@ -227,6 +229,7 @@ router.post('/', requirePermission('craft_jobs.create'), async (req, res) => {
         "UPDATE items SET stock_qty = stock_qty - 1, status = IF(stock_qty = 0, 'with_craftsman', status) WHERE id = ?",
         [saved.id],
       );
+      await syncReservedStatus(conn, saved.id);
       await moveStock(conn, req, saved.id, 'craft_issue', -1, -Number(saved.net_weight_g), job.id);
     }
     // make_item: nothing leaves stock and the item stays as it is (pieces already in stock can still be sold).
@@ -237,6 +240,7 @@ router.post('/', requirePermission('craft_jobs.create'), async (req, res) => {
         "UPDATE items SET stock_qty = stock_qty - 1, status = IF(stock_qty = 0, 'with_craftsman', status) WHERE id = ?",
         [data.source_item_id],
       );
+      await syncReservedStatus(conn, data.source_item_id);
       await moveStock(conn, req, data.source_item_id, 'craft_issue', -1, -round3(data.issued_weight_g - held), job.id);
     }
     await ledger(conn, req, job, 'issue', data.issued_weight_g, data.issue_date);
@@ -246,7 +250,7 @@ router.post('/', requirePermission('craft_jobs.create'), async (req, res) => {
     return job.id;
   });
   res.status(201).json(await findJob(pool, id));
-});
+}));
 
 router.put('/:id', requirePermission('craft_jobs.edit'), adminApproval('craft_jobs.update', { table: 'craft_jobs', action: 'update' }, async (req, res) => {
   const id = parseId(req.params.id);
@@ -297,11 +301,12 @@ router.post('/:id/complete', requirePermission('craft_jobs.complete'), async (re
     let itemId = job.item_id;
     if (job.job_type === 'new') {
       const barcode = await nextDocumentNumber(conn, 'ITEM');
+      const itemCode = await nextItemCode(conn, job.category_id, data.item_code, barcode);
       const [itemResult] = await conn.query(
         `INSERT INTO items (item_code, barcode, name, category_id, karat_id, source, net_weight_g, wastage_g, making_charge,
                             price_min_percent, price_max_percent, cost_price, stock_qty, status, description)
          VALUES (?, ?, ?, ?, ?, 'craft', ?, ?, ?, ?, ?, ?, 1, 'in_stock', ?)`,
-        [data.item_code || barcode, barcode, data.item_name, job.category_id, job.karat_id, data.returned_weight_g, wastage,
+        [itemCode, barcode, data.item_name, job.category_id, job.karat_id, data.returned_weight_g, wastage,
           data.making_charge, data.price_min_percent, data.price_max_percent, round2(goldCost + data.craftsman_fee),
           `Made in ${job.job_no} by ${job.craftsman_name}`],
       );
@@ -370,7 +375,7 @@ router.post('/:id/complete', requirePermission('craft_jobs.complete'), async (re
 });
 
 // The job is called off and the craftsman gives all the gold back.
-router.post('/:id/cancel', requirePermission('craft_jobs.delete'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('craft_jobs.delete'), registered('craft_jobs.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'craft_jobs', recordId: id }, async (conn, fx) => {
@@ -407,7 +412,7 @@ router.post('/:id/cancel', requirePermission('craft_jobs.delete'), async (req, r
     await writeAudit(conn, req, { action: 'cancel', table: 'craft_jobs', recordId: id, newValues: { reason } });
   });
   await sendCancel(res, outcome, () => findJob(pool, id));
-});
+}));
 
 // A cancelled job can be deleted with its gold entries, as long as they cancel each other out
 // (issue + gold returned) and no craftsman payment points at it.

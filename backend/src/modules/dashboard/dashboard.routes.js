@@ -12,7 +12,8 @@ router.get('/', requirePermission('dashboard.view'), async (req, res) => {
   const result = { gold_prices: null, live_gold: null, sales: null, inventory: null, purchases: null, workshop: null, customers: null };
 
   if (has(req, 'gold_prices.view')) {
-    result.gold_prices = { grams_per_pound: await getGramsPerPound(), prices: await getCurrentPrices() };
+    const gramsPerPound = await getGramsPerPound();
+    result.gold_prices = { grams_per_pound: gramsPerPound, prices: await getCurrentPrices(undefined, gramsPerPound) };
     result.live_gold = await getLiveGoldPrice();
   }
 
@@ -62,9 +63,9 @@ router.get('/', requirePermission('dashboard.view'), async (req, res) => {
   if (has(req, 'items.view')) {
     const [[stock]] = await pool.query(
       `SELECT
-         SUM(status = 'in_stock') AS item_count,
-         COALESCE(SUM(CASE WHEN status = 'in_stock' THEN net_weight_g * stock_qty ELSE 0 END), 0) AS weight_g,
-         COALESCE(SUM(CASE WHEN status = 'in_stock' THEN cost_price * stock_qty ELSE 0 END), 0) AS value,
+         SUM(status IN ('in_stock', 'reserved')) AS item_count,
+         COALESCE(SUM(CASE WHEN status IN ('in_stock', 'reserved') THEN net_weight_g * stock_qty ELSE 0 END), 0) AS weight_g,
+         COALESCE(SUM(CASE WHEN status IN ('in_stock', 'reserved') THEN cost_price * stock_qty ELSE 0 END), 0) AS value,
          SUM(status = 'with_craftsman') AS with_craftsman
        FROM items`,
     );

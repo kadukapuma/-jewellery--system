@@ -6,11 +6,12 @@ import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
 import { PAYMENT_METHODS, checkPriceRange, dateSchema, gramsSchema, optionalText, priceRangeFields } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
-import { adminApproval } from '../../utils/changeGuard.js';
+import { adminApproval, registered } from '../../utils/changeGuard.js';
 import { moveToBin, snapshot } from '../../utils/recycleBin.js';
-import { nextDocumentNumber } from '../../utils/sequences.js';
+import { nextDocumentNumber, nextItemCode } from '../../utils/sequences.js';
 import { allocatePayment, applyAdvances, recomputePurchase } from '../supplier-payments/supplier-payments.service.js';
 import { BANK_JOIN_SQL, BANK_LABEL_SQL, bankAccountIdField, resolveBankAccount } from '../../utils/bankAccount.js';
+import { syncReservedStatus } from '../items/items.service.js';
 
 const router = Router();
 
@@ -80,7 +81,9 @@ async function findPurchase(db, id) {
     `SELECT pl.*, i.item_code, i.barcode, i.name AS item_name, i.net_weight_g, i.status AS item_status,
             c.name AS category_name, k.name AS karat_name,
             (SELECT MIN(pl2.purchase_id) FROM purchase_lines pl2 WHERE pl2.item_id = pl.item_id) = pl.purchase_id
-              AND i.source = 'purchase' AS created_item
+              AND i.source = 'purchase' AS created_item,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM purchase_return_lines rl JOIN purchase_returns r ON r.id = rl.return_id
+             WHERE rl.purchase_line_id = pl.id AND r.status = 'active') AS returned_qty
      FROM purchase_lines pl
      JOIN items i ON i.id = pl.item_id
      JOIN categories c ON c.id = i.category_id
@@ -89,14 +92,25 @@ async function findPurchase(db, id) {
     [id],
   );
   const [payments] = await db.query(
-    `SELECT a.amount, sp.id AS payment_id, sp.payment_no, sp.payment_date, sp.method, sp.reference_no,
+    `SELECT a.amount, sp.id AS payment_id, sp.payment_no, sp.payment_date, sp.method, sp.bank_account_id, sp.reference_no,
             ${BANK_LABEL_SQL()} AS bank_account_label
      FROM supplier_payment_allocations a JOIN supplier_payments sp ON sp.id = a.payment_id
      ${BANK_JOIN_SQL('sp')}
      WHERE a.purchase_id = ? AND sp.status = 'active' ORDER BY sp.payment_date, sp.id`,
     [id],
   );
-  return { ...purchase, lines: lines.map((l) => ({ ...l, created_item: !!l.created_item })), payments };
+  const [returns] = await db.query(
+    `SELECT r.id, r.return_no, r.return_date, r.total_amount, r.total_weight_g, r.settlement, r.received_amount, r.credited_amount, r.status, r.reason,
+            (SELECT COALESCE(SUM(rl.qty), 0) FROM purchase_return_lines rl WHERE rl.return_id = r.id) AS pieces
+     FROM purchase_returns r WHERE r.purchase_id = ? ORDER BY r.return_date, r.id`,
+    [id],
+  );
+  return {
+    ...purchase,
+    lines: lines.map((l) => ({ ...l, created_item: !!l.created_item, returned_qty: Number(l.returned_qty) })),
+    payments,
+    returns: returns.map((r) => ({ ...r, pieces: Number(r.pieces) })),
+  };
 }
 
 router.get('/', requirePermission('purchases.view'), async (req, res) => {
@@ -138,7 +152,7 @@ router.get('/:id', requirePermission('purchases.view'), async (req, res) => {
   res.json(await findPurchase(pool, parseId(req.params.id)));
 });
 
-router.post('/', requirePermission('purchases.create'), async (req, res) => {
+router.post('/', requirePermission('purchases.create'), registered('purchases.create', async (req, res) => {
   const data = createSchema.parse(req.body);
   if (data.payment && !req.user.is_super_admin && !req.user.permissionSet.has('supplier_payments.create')) {
     throw new HttpError(403, 'You do not have permission to record supplier payments');
@@ -184,11 +198,12 @@ router.post('/', requirePermission('purchases.create'), async (req, res) => {
         if (!karat?.is_active) throw new HttpError(400, `Line ${index + 1}: choose an active karat`);
 
         const barcode = await nextDocumentNumber(conn, 'ITEM');
+        const itemCode = await nextItemCode(conn, line.category_id, line.item_code, barcode);
         const [itemResult] = await conn.query(
           `INSERT INTO items (item_code, barcode, name, category_id, karat_id, source, net_weight_g, wastage_g,
                               making_charge, price_min_percent, price_max_percent, cost_price, stock_qty, status)
            VALUES (?, ?, ?, ?, ?, 'purchase', ?, ?, ?, ?, ?, ?, ?, 'in_stock')`,
-          [line.item_code || barcode, barcode, line.name, line.category_id, line.karat_id, line.net_weight_g,
+          [itemCode, barcode, line.name, line.category_id, line.karat_id, line.net_weight_g,
             line.wastage_g, line.making_charge, line.price_min_percent, line.price_max_percent, unitCost, line.qty],
         );
         itemId = itemResult.insertId;
@@ -239,7 +254,7 @@ router.post('/', requirePermission('purchases.create'), async (req, res) => {
   });
 
   res.status(201).json(await findPurchase(pool, id));
-});
+}));
 
 // A purchase can be removed only while nothing has happened to it yet: no payments,
 // and every item it brought in is still untouched in stock.
@@ -251,6 +266,9 @@ router.delete('/:id', requirePermission('purchases.delete'), adminApproval('purc
     if (purchase.payments.length) {
       throw new HttpError(400, `${purchase.purchase_no} has payments. Cancel the payments first.`);
     }
+    if (purchase.returns.length) {
+      throw new HttpError(400, `${purchase.purchase_no} has returns to the supplier, so it cannot be deleted.`);
+    }
     // Everything removed goes to the recycle bin; stock taken back from existing items is put back on restore.
     const bin = {
       purchases: await snapshot(conn, 'purchases', 'id = ?', [id]),
@@ -261,14 +279,14 @@ router.delete('/:id', requirePermission('purchases.delete'), adminApproval('purc
     };
     const stockReturns = [];
     for (const line of purchase.lines) {
-      const [[item]] = await conn.query('SELECT id, stock_qty, status FROM items WHERE id = ? FOR UPDATE', [line.item_id]);
+      const [[item]] = await conn.query('SELECT id, stock_qty, reserved_qty, status FROM items WHERE id = ? FOR UPDATE', [line.item_id]);
       const [[used]] = await conn.query(
         `SELECT (SELECT COUNT(*) FROM sale_lines WHERE item_id = ?) + (SELECT COUNT(*) FROM craft_jobs WHERE item_id = ? OR source_item_id = ?)
                 + (SELECT COUNT(*) FROM purchase_lines WHERE item_id = ? AND purchase_id <> ?) AS n`,
         [item.id, item.id, item.id, item.id, id],
       );
       if (line.created_item) {
-        if (used.n > 0 || item.stock_qty !== line.qty || item.status !== 'in_stock') {
+        if (used.n > 0 || item.stock_qty !== line.qty || item.status !== 'in_stock' || item.reserved_qty > 0) {
           throw new HttpError(400, `${line.item_code} has been sold, changed or used. This purchase cannot be deleted.`);
         }
         bin.items.push(...await snapshot(conn, 'items', 'id = ?', [item.id]));
@@ -279,8 +297,11 @@ router.delete('/:id', requirePermission('purchases.delete'), adminApproval('purc
         await conn.query('DELETE FROM stock_movements WHERE item_id = ?', [item.id]);
         await conn.query('DELETE FROM items WHERE id = ?', [item.id]);
       } else {
-        if (item.stock_qty < line.qty) throw new HttpError(400, `${line.item_code}: not enough stock left to take back.`);
+        if (item.stock_qty - item.reserved_qty < line.qty) {
+          throw new HttpError(400, `${line.item_code}: not enough stock left to take back${item.reserved_qty > 0 ? ` (${item.reserved_qty} kept for customers)` : ''}.`);
+        }
         await conn.query('UPDATE items SET stock_qty = stock_qty - ? WHERE id = ?', [line.qty, item.id]);
+        await syncReservedStatus(conn, item.id);
         await conn.query(
           `INSERT INTO stock_movements (item_id, movement_type, qty_change, weight_change_g, ref_table, ref_id, created_by)
            VALUES (?, 'adjustment', ?, ?, 'purchases', ?, ?)`,

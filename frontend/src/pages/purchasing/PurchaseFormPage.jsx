@@ -1,5 +1,6 @@
+import { karatMenuItems } from '../../utils/metal';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert, Box, Button, Card, Grid, IconButton, InputAdornment, MenuItem, ToggleButton, ToggleButtonGroup, Tooltip,
   Typography,
@@ -8,7 +9,7 @@ import TextField from '../../components/TextField';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutlined';
 import SearchIcon from '@mui/icons-material/Search';
-import api, { errorMessage, fieldErrors } from '../../api/client';
+import api, { errorMessage, fieldErrors, reportingSave } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useNotify } from '../../components/Notify';
 import PageHeader from '../../components/PageHeader';
@@ -38,6 +39,9 @@ export default function PurchaseFormPage() {
   const { can } = useAuth();
   const notify = useNotify();
   const navigate = useNavigate();
+  // Reporting database: "Edit" on a purchase opens it here; saving changes that same purchase (number kept).
+  const editId = useLocation().state?.reportingEdit ?? null;
+  const [editing, setEditing] = useState(null);
   const [suppliers, setSuppliers] = useState([]);
   const [categories, setCategories] = useState([]);
   const [karats, setKarats] = useState([]);
@@ -60,7 +64,34 @@ export default function PurchaseFormPage() {
     if (can('gold_prices.view')) api.get('/gold-prices/current').then((res) => setGoldPrices(res.data.prices)).catch(() => {});
   }, [can]);
 
-  // Final price of one unit of a new line at today's gold rate (null until it can be worked out).
+  // Edit: fill the form from the purchase. Items it brought in are entered again as new lines with
+  // their own codes (they are removed and made again); stock added to existing items stays "existing".
+  useEffect(() => {
+    if (!editId) return undefined;
+    let active = true;
+    api.get(`/purchases/${editId}`)
+      .then(async ({ data: p }) => {
+        const items = await Promise.all(p.lines.map((l) => api.get(`/items/${l.item_id}`).then((r) => r.data)));
+        if (!active) return;
+        setEditing(p);
+        setHead({ supplier_id: p.supplier_id, purchase_date: String(p.purchase_date).slice(0, 10), supplier_invoice_no: p.supplier_invoice_no || '', notes: p.notes || '' });
+        setLines(p.lines.map((l, i) => (l.created_item
+          ? {
+            ...newLine(), name: items[i].name, item_code: items[i].item_code, category_id: items[i].category_id, karat_id: items[i].karat_id,
+            net_weight_g: String(items[i].net_weight_g), wastage_g: String(items[i].wastage_g ?? ''), making_charge: String(items[i].making_charge ?? ''),
+            price_min_percent: items[i].price_min_percent ?? 0, price_max_percent: items[i].price_max_percent ?? 0,
+            qty: l.qty, purchase_price: String(l.purchase_price),
+          }
+          : { ...newLine(), mode: 'existing', item: items[i], lookup: items[i].item_code, qty: l.qty, purchase_price: String(l.purchase_price) })));
+        const paid = (p.payments || []).reduce((s, x) => s + Number(x.amount), 0);
+        const first = p.payments?.[0];
+        if (paid > 0) setPayment({ amount: String(Math.round(paid * 100) / 100), method: first.method, reference_no: first.reference_no || '', bank_account_id: first.bank_account_id || '' });
+      })
+      .catch((err) => active && setError(errorMessage(err)));
+    return () => { active = false; };
+  }, [editId]);
+
+  // Final price of one unit of a new line at today's rate (null until it can be worked out).
   const lineFinal = (l) => {
     const gram = goldPrices.find((p) => p.karat_id === l.karat_id)?.gram_price ?? null;
     if (gram === null || !(Number(l.net_weight_g) > 0)) return null;
@@ -138,6 +169,12 @@ export default function PurchaseFormPage() {
         : null,
     };
     try {
+      if (editing) {
+        await reportingSave('purchase', editing.id, { ...body, date: head.purchase_date });
+        notify(`Purchase ${editing.purchase_no} saved`);
+        navigate(`/purchases/${editing.id}`, { replace: true });
+        return;
+      }
       const res = await api.post('/purchases', body);
       notify(`Purchase ${res.data.purchase_no} saved`);
       navigate(`/purchases/${res.data.id}`, { replace: true, state: { justCreated: true } });
@@ -165,7 +202,7 @@ export default function PurchaseFormPage() {
   return (
     <>
       <PageHeader
-        title="New purchase"
+        title={editing ? `Edit ${editing.purchase_no}` : 'New purchase'}
         subtitle="Gold items and biscuits bought from a supplier. New items go straight into stock."
         actions={
           <Box sx={{ display: 'flex', gap: 1 }}>
@@ -231,7 +268,7 @@ export default function PurchaseFormPage() {
                     {lineField(i, 'category_id', 'Category', { select: true, required: true, children: categories.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>) })}
                   </Grid>
                   <Grid size={{ xs: 6, md: 2 }}>
-                    {lineField(i, 'karat_id', 'Karat', { select: true, required: true, children: karats.map((k) => <MenuItem key={k.id} value={k.id}>{k.name}</MenuItem>) })}
+                    {lineField(i, 'karat_id', 'Karat / Silver grade', { select: true, required: true, children: karatMenuItems(karats) })}
                   </Grid>
                   <Grid size={{ xs: 6, md: 2 }}>{lineField(i, 'net_weight_g', 'Weight each', { required: true, ...gramsProps })}</Grid>
                   <Grid size={{ xs: 6, md: 2 }}>{lineField(i, 'item_code', 'Item code', { placeholder: 'Auto' })}</Grid>
@@ -273,7 +310,7 @@ export default function PurchaseFormPage() {
                     <Box>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>Selling price (each)</Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {lineFinal(l) !== null ? `Final price today ${formatMoney(lineFinal(l))}` : 'Final price shows once karat, weight and gold price are known'}
+                        {lineFinal(l) !== null ? `Final price today ${formatMoney(lineFinal(l))}` : 'Final price shows once karat, weight and price are known'}
                       </Typography>
                     </Box>
                     <PriceRangeFields

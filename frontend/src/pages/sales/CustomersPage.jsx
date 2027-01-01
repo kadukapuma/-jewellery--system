@@ -86,7 +86,7 @@ export default function CustomersPage() {
       <Card>
         <Box sx={{ display: 'flex', gap: 2, p: 2, flexWrap: 'wrap', alignItems: 'center' }}>
           <TextField placeholder="Name, phone or NIC" value={searchText} onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { setPage(0); setFilters((f) => ({ ...f, search: searchText.trim() })); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setPage(0); setFilters((f) => ({ ...f, search: searchText.trim() })); } }}
             onBlur={() => setFilters((f) => ({ ...f, search: searchText.trim() }))}
             sx={{ maxWidth: 320 }}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }} />
@@ -97,6 +97,7 @@ export default function CustomersPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
                 <TableCell>Customer</TableCell>
                 <TableCell>NIC</TableCell>
                 <TableCell align="right">Bills</TableCell>
@@ -107,8 +108,9 @@ export default function CustomersPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.customers.map((c) => (
+              {data.customers.map((c, i) => (
                 <TableRow key={c.id} hover>
+                  <TableCell sx={{ color: 'text.secondary' }}>{page * pageSize + i + 1}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.phone}</Typography>
@@ -135,7 +137,7 @@ export default function CustomersPage() {
                 </TableRow>
               ))}
               {!loading && !data.customers.length && (
-                <TableRow><TableCell colSpan={7} align="center" sx={{ py: 5, color: 'text.secondary' }}>No customers found</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} align="center" sx={{ py: 5, color: 'text.secondary' }}>No customers found</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

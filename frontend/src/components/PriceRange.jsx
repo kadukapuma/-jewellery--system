@@ -3,7 +3,7 @@ import { formatMoney } from '../utils/format';
 
 // Selling price today (max) with the lowest discount price (min) underneath.
 export default function PriceRange({ item, missingColor = 'text.secondary' }) {
-  if (item.price_now === null) return <Typography variant="caption" color={missingColor}>No gold price</Typography>;
+  if (item.price_now === null) return <Typography variant="caption" color={missingColor}>No price</Typography>;
   return (
     <>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatMoney(item.price_max_now)}</Typography>

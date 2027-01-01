@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
+import { registered } from '../../utils/changeGuard.js';
 import { dateSchema, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { cancelReason, runCancel, sendCancel } from '../../utils/cancelEffects.js';
@@ -78,16 +79,22 @@ router.get('/overview', requirePermission('finance.view'), async (req, res) => {
     craftsman_payments: sumKind('craftsman_payment'),
     expenses: sumKind('expense'),
     old_gold: sumKind('old_gold'),
+    advance_refunds: sumKind('advance_refund'),
+    sales_refunds: sumKind('sale_refund'),
+    supplier_refunds: sumKind('supplier_refund'),
     opening: sumKind('opening'),
     capital_in: sumKind('capital_in'),
     drawings: sumKind('drawing'),
     counts: {
       receipts: countKind('receipt'), supplier_payments: countKind('supplier_payment'),
       craftsman_payments: countKind('craftsman_payment'), expenses: countKind('expense'), old_gold: countKind('old_gold'),
+      advance_refunds: countKind('advance_refund'), sales_refunds: countKind('sale_refund'), supplier_refunds: countKind('supplier_refund'),
     },
   };
-  totals.money_in = totals.receipts;
-  totals.money_out = round2(totals.supplier_payments + totals.craftsman_payments + totals.expenses + totals.old_gold);
+  // Every trading movement, same as the per-day chart: refunds to customers are money out, money back from suppliers is money in.
+  totals.money_in = round2(totals.receipts + totals.supplier_refunds);
+  totals.money_out = round2(totals.supplier_payments + totals.craftsman_payments + totals.expenses + totals.old_gold
+    + totals.sales_refunds + totals.advance_refunds);
   totals.net = round2(totals.money_in - totals.money_out);
 
   const num = (rows, keys) => rows.map((r) => ({ ...r, ...Object.fromEntries(keys.map((k) => [k, round2(r[k])])) }));
@@ -168,7 +175,7 @@ router.get('/cash-entries', requirePermission('finance.view'), async (req, res) 
   res.json({ total, entries: rows });
 });
 
-router.post('/cash-entries', requirePermission('cash_entries.create'), async (req, res) => {
+router.post('/cash-entries', requirePermission('cash_entries.create'), registered('cash_entries.create', async (req, res) => {
   const data = entrySchema.parse(req.body);
   if (TRANSFER_KINDS.includes(data.entry_type)) data.account = data.entry_type === 'deposit' ? 'cash' : 'bank';
   const id = await withTransaction(async (conn) => {
@@ -200,9 +207,9 @@ router.post('/cash-entries', requirePermission('cash_entries.create'), async (re
     return result.insertId;
   });
   res.status(201).json(await findEntry(pool, id));
-});
+}));
 
-router.post('/cash-entries/:id/cancel', requirePermission('cash_entries.cancel'), async (req, res) => {
+router.post('/cash-entries/:id/cancel', requirePermission('cash_entries.cancel'), registered('cash_entries.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'cash_entries', recordId: id }, async (conn) => {
@@ -216,7 +223,7 @@ router.post('/cash-entries/:id/cancel', requirePermission('cash_entries.cancel')
     await writeAudit(conn, req, { action: 'cancel', table: 'cash_entries', recordId: id, oldValues: { entry_no: entry.entry_no, amount: entry.amount }, newValues: { reason } });
   });
   await sendCancel(res, outcome, () => findEntry(pool, id));
-});
+}));
 
 cancelledRecordRoutes(router, {
   path: '/cash-entries/:id',

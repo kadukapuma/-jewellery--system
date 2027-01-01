@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
+import { registered } from '../../utils/changeGuard.js';
+import { cancelledRecordRoutes } from '../../utils/cancelledRecords.js';
+import { snapshot } from '../../utils/recycleBin.js';
 import { PAYMENT_METHODS, dateSchema, gramsSchema, optionalText } from '../../utils/validation.js';
 import { assertDayOpen } from '../../utils/dayLock.js';
 import { writeAudit } from '../../utils/audit.js';
@@ -180,7 +183,7 @@ router.get('/:id', requirePermission('repairs.view'), async (req, res) => {
 });
 
 // Take in the customer's item, with an optional advance.
-router.post('/', requirePermission('repairs.create'), async (req, res) => {
+router.post('/', requirePermission('repairs.create'), registered('repairs.create', async (req, res) => {
   const data = receiveSchema.parse(req.body);
   const id = await withTransaction(async (conn) => {
     await assertDayOpen(conn, data.received_date);
@@ -202,7 +205,7 @@ router.post('/', requirePermission('repairs.create'), async (req, res) => {
     return repair.id;
   });
   res.status(201).json(await findRepairFull(pool, id));
-});
+}));
 
 // Change the details while it is still in the shop or with the craftsman.
 router.put('/:id', requirePermission('repairs.edit'), async (req, res) => {
@@ -325,7 +328,7 @@ router.post('/:id/payments', requirePermission('repairs.deliver'), async (req, r
 
 // Called off before it is back: the customer takes the item back. Shop gold with the craftsman comes back.
 // Advances stay with the shop as the customer's money; cancel the receipt to refund it.
-router.post('/:id/cancel', requirePermission('repairs.cancel'), async (req, res) => {
+router.post('/:id/cancel', requirePermission('repairs.cancel'), registered('repairs.cancel', async (req, res) => {
   const id = parseId(req.params.id);
   const reason = cancelReason(req);
   const outcome = await runCancel(req, { table: 'repair_orders', recordId: id }, async (conn, fx) => {
@@ -351,6 +354,21 @@ router.post('/:id/cancel', requirePermission('repairs.cancel'), async (req, res)
     await writeAudit(conn, req, { action: 'cancel', table: 'repair_orders', recordId: id, newValues: { reason } });
   });
   await sendCancel(res, outcome, () => findRepairFull(pool, id));
+}));
+
+
+// A cancelled repair can be deleted with its shop-gold entries, once its receipts are cancelled too.
+cancelledRecordRoutes(router, {
+  table: 'repair_orders',
+  module: 'repairs',
+  children: async (conn, repair) => {
+    const payments = await snapshot(conn, 'customer_payments', 'repair_id = ?', [repair.id]);
+    if (payments.some((p) => p.status !== 'cancelled')) throw new HttpError(400, 'A receipt for this repair is still active. Cancel it first.');
+    return [
+      { table: 'craftsman_gold_ledger', rows: await snapshot(conn, 'craftsman_gold_ledger', 'repair_id = ?', [repair.id]) },
+      { table: 'customer_payments', rows: payments },
+    ];
+  },
 });
 
 export default router;

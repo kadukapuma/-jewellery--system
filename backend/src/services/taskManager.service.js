@@ -1,3 +1,5 @@
+import { Agent } from 'undici';
+import { z } from 'zod';
 import { env } from '../config/env.js';
 import { HttpError } from '../utils/httpError.js';
 
@@ -16,8 +18,11 @@ export const MESSAGES = {
 
 // Overridable in tests.
 let options = { ...env.taskManager, fetch: (...args) => globalThis.fetch(...args) };
+let insecureAgent;
+let feedCache;
 
 export function setTaskManagerOptions(next) {
+  feedCache = undefined;
   options = { ...options, ...next };
 }
 
@@ -36,6 +41,10 @@ async function call(method, path, body) {
   try {
     response = await options.fetch(`${options.url}${path}`, {
       method,
+      redirect: 'error',
+      ...(options.verifySSL === false && {
+        dispatcher: insecureAgent ??= new Agent({ connect: { rejectUnauthorized: false } }),
+      }),
       headers: { Accept: 'application/json', 'X-Api-Key': options.key },
       body, // FormData sets its own multipart Content-Type with the boundary
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -53,6 +62,9 @@ async function call(method, path, body) {
   }
 
   if (response.ok) return json ?? {};
+  if (path === '/integration/announcements' && [404, 422].includes(response.status)) {
+    throw new HttpError(502, 'Could not load system updates.');
+  }
 
   switch (response.status) {
     case 401:
@@ -68,6 +80,44 @@ async function call(method, path, body) {
     default:
       throw new HttpError(502, MESSAGES.failed, 'HELPDESK_ERROR');
   }
+}
+
+const announcementResponse = z.object({
+  success: z.literal(true).optional(), // Some Task Manager installations return only data.
+  data: z.object({
+    site_id: z.int().positive(),
+    items: z.array(z.object({
+      id: z.int().positive(),
+      title: z.string(),
+      message: z.string(),
+      created_at: z.string().refine(value => Number.isFinite(Date.parse(value))),
+    })),
+  }),
+});
+
+async function fetchFeed() {
+  const result = announcementResponse.safeParse(await call('GET', '/integration/announcements'));
+  if (!result.success) throw new HttpError(502, 'Could not load system updates.');
+  const { site_id, items } = result.data.data;
+  items.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id);
+  const unique = new Map();
+  for (const item of items) if (!unique.has(item.id)) unique.set(item.id, item);
+  return { site_id, items: [...unique.values()] };
+}
+
+// One integration key per deployment. Share pending requests, never user-specific flags.
+export function getAnnouncements() {
+  if (feedCache && Date.now() < feedCache.expires) return feedCache.promise;
+  const entry = { expires: Infinity };
+  entry.promise = fetchFeed().then(feed => {
+    entry.expires = Date.now() + 30_000;
+    return feed;
+  }, error => {
+    entry.expires = 0;
+    throw error;
+  });
+  feedCache = entry;
+  return entry.promise;
 }
 
 export async function getMeta() {

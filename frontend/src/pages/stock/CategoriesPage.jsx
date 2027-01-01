@@ -53,7 +53,7 @@ export default function CategoriesPage() {
     }
   };
 
-  const { pageRows, pager } = usePagedRows(categories);
+  const { pageRows, pager, startIndex } = usePagedRows(categories);
 
   return (
     <>
@@ -70,8 +70,11 @@ export default function CategoriesPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell sx={{ width: 48, color: 'text.secondary' }}>#</TableCell>
+                <TableCell>Code</TableCell>
                 <TableCell>Category</TableCell>
                 <TableCell>Type</TableCell>
+                <TableCell>Next item code</TableCell>
                 <TableCell align="right">In stock (pcs)</TableCell>
                 <TableCell align="right">All items</TableCell>
                 <TableCell>Status</TableCell>
@@ -79,13 +82,22 @@ export default function CategoriesPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {pageRows.map((c) => (
+              {pageRows.map((c, i) => (
                 <TableRow key={c.id} hover>
+                  <TableCell sx={{ color: 'text.secondary' }}>{startIndex + i + 1}</TableCell>
+                  <TableCell>
+                    {c.code_prefix
+                      ? <Chip size="small" label={c.code_prefix} sx={{ fontFamily: 'monospace', fontWeight: 700 }} />
+                      : <Typography variant="caption" color="warning.main">Not set</Typography>}
+                  </TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{c.name}</Typography>
                     <Typography variant="caption" color="text.secondary">{c.description}</Typography>
                   </TableCell>
                   <TableCell>{CATEGORY_TYPES[c.category_type]}</TableCell>
+                  <TableCell sx={{ fontFamily: 'monospace', color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                    {c.code_prefix ? `${c.code_prefix}-${String(c.next_item_no).padStart(4, '0')}` : 'Barcode'}
+                  </TableCell>
                   <TableCell align="right">{c.in_stock_qty}</TableCell>
                   <TableCell align="right">{c.item_count}</TableCell>
                   <TableCell>
@@ -103,7 +115,7 @@ export default function CategoriesPage() {
                 </TableRow>
               ))}
               {!loading && !categories.length && (
-                <TableRow><TableCell colSpan={6} align="center" sx={{ py: 4, color: 'text.secondary' }}>No categories yet. Add Rings, Chains, Gold Biscuits…</TableCell></TableRow>
+                <TableRow><TableCell colSpan={9} align="center" sx={{ py: 4, color: 'text.secondary' }}>No categories yet. Add Rings, Chains, Gold Biscuits…</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

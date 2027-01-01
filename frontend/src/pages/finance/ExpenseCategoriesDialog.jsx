@@ -58,7 +58,7 @@ export default function ExpenseCategoriesDialog({ onClose }) {
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
           <TextField label="New category" size="small" fullWidth value={newName} onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="e.g. Security" />
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="e.g. Security" />
           <Button variant="contained" onClick={add} disabled={busy || !newName.trim()}>Add</Button>
         </Box>
         <Table size="small">
@@ -76,7 +76,7 @@ export default function ExpenseCategoriesDialog({ onClose }) {
                 <TableCell>
                   {editing?.id === c.id ? (
                     <TextField size="small" autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                      onKeyDown={(e) => e.key === 'Enter' && rename(c)} />
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); rename(c); } }} />
                   ) : c.name}
                 </TableCell>
                 <TableCell align="right">{c.expense_count}</TableCell>

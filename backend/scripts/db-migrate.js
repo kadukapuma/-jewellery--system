@@ -5,11 +5,24 @@
 //   npm run db:migrate -- --mark-all     -> record every migration as applied WITHOUT running it
 //                                           (for a database already brought up to date by hand)
 //   npm run db:migrate -- --mark <file>  -> record one migration as applied without running it
-import fs from 'node:fs';
-import path from 'node:path';
+// With REPORT_DB_NAME set, pending migrations also run on the reporting database.
 import {
-  appliedMigrations, connect, dbName, ensureMigrationsTable, markApplied, migrationFiles, migrationsDir, splitSql,
+  appliedMigrations, connect, dbName, ensureMigrationsTable, markApplied, migrationFiles,
 } from './lib/migrations.js';
+import { migrateDatabase } from './lib/migrate-runner.js';
+import { prepareReportingDb } from '../src/services/reportSync.service.js';
+
+const reportDb = (process.env.REPORT_DB_NAME || '').trim();
+
+async function databaseExists(name) {
+  const c = await connect();
+  try {
+    const [[{ n }]] = await c.query('SELECT COUNT(*) AS n FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?', [name]);
+    return n > 0;
+  } finally {
+    await c.end();
+  }
+}
 
 const args = process.argv.slice(2);
 const has = (flag) => args.includes(flag);
@@ -52,30 +65,19 @@ try {
       await markApplied(conn, [name]);
       console.log(`Recorded ${name} as applied without running it.`);
     }
-  } else if (!pending.length) {
-    console.log(`Database "${dbName}" is up to date (${files.length} migration(s) applied).`);
   } else {
-    for (const file of pending) {
-      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-      const statements = splitSql(sql);
-      process.stdout.write(`Running ${file} (${statements.length} statements)… `);
-      for (const [n, statement] of statements.entries()) {
-        try {
-          await conn.query(statement);
-        } catch (err) {
-          console.log('FAILED');
-          console.error(`\nStatement ${n + 1} of ${file} failed: ${err.message}\n\n${statement}\n`);
-          console.error('Stopped here. Earlier statements of this file may already have run (MySQL cannot undo table changes).');
-          console.error(`Fix the problem, then run "npm run db:migrate" again — or if the change is already in place,`);
-          console.error(`record it with: npm run db:migrate -- --mark ${file}`);
-          process.exit(1);
-        }
-      }
-      await markApplied(conn, [file]);
-      console.log('done');
+    await conn.end();
+    conn = null;
+    if (!(await migrateDatabase(dbName))) process.exit(1);
+    // The reporting database (if any) gets the same migrations, then its change tracking is renewed
+    // so new tables are watched too.
+    if (reportDb && !(await databaseExists(reportDb))) {
+      console.log(`Reporting database "${reportDb}" does not exist yet. Create it with: npm run report:setup`);
+    } else if (reportDb) {
+      if (!(await migrateDatabase(reportDb))) process.exit(1);
+      await prepareReportingDb(console.log);
     }
-    console.log(`\nApplied ${pending.length} migration(s). Database "${dbName}" is up to date.`);
   }
 } finally {
-  await conn.end();
+  if (conn) await conn.end();
 }

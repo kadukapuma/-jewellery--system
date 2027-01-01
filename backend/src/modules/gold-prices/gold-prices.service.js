@@ -1,7 +1,7 @@
 import { pool } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { getSetting } from '../../utils/settings.js';
-import { DEFAULT_GRAMS_PER_POUND, percentChange } from '../../services/pricing.js';
+import { DEFAULT_GRAMS_PER_POUND, percentChange, priceBasisGrams } from '../../services/pricing.js';
 
 export async function getGramsPerPound() {
   const value = Number(await getSetting('grams_per_pound', DEFAULT_GRAMS_PER_POUND));
@@ -11,9 +11,10 @@ export async function getGramsPerPound() {
 
 // Latest price of every active karat (karats without a price come back with nulls),
 // plus the previous price for the trend and whether it was entered today.
-export async function getCurrentPrices(db = pool) {
+export async function getCurrentPrices(db = pool, basis) {
+  const gramsPerPound = basis ?? await getGramsPerPound();
   const [rows] = await db.query(
-    `SELECT k.id AS karat_id, k.name AS karat, k.purity,
+    `SELECT k.id AS karat_id, k.name AS karat, k.metal, k.purity,
             cur.id AS price_id, cur.pound_price, cur.gram_price, cur.effective_at, cur.notes,
             u.name AS entered_by_name,
             DATE(cur.effective_at) = CURDATE() AS is_today,
@@ -26,10 +27,11 @@ export async function getCurrentPrices(db = pool) {
        SELECT g.id FROM gold_prices g WHERE g.karat_id = k.id ORDER BY g.effective_at DESC, g.id DESC LIMIT 1)
      LEFT JOIN users u ON u.id = cur.entered_by
      WHERE k.is_active = 1
-     ORDER BY k.sort_order, k.id`,
+     ORDER BY FIELD(k.metal, 'gold', 'silver'), k.sort_order, k.id`,
   );
   return rows.map((r) => ({
     ...r,
+    basis_g: priceBasisGrams(r.metal, gramsPerPound),
     is_today: !!r.is_today,
     change_percent: r.pound_price === null ? null : percentChange(r.pound_price, r.previous_pound_price),
   }));
@@ -60,7 +62,7 @@ export async function getLiveGoldPrice() {
       return { status: 'error', message: 'Gold price provider returned an invalid response' };
     }
     const [karats] = await pool.query(
-      'SELECT id, name, purity FROM karats WHERE is_active = 1 ORDER BY sort_order, id',
+      "SELECT id, name, purity FROM karats WHERE is_active = 1 AND metal = 'gold' ORDER BY sort_order, id",
     );
     const gramsPerPound = await getGramsPerPound();
     const basePrice = payload.prices['24k'].per_8g;

@@ -3,17 +3,18 @@ import { z } from 'zod';
 import { pool, withTransaction } from '../../config/db.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { HttpError, parseId } from '../../utils/httpError.js';
-import { optionalText } from '../../utils/validation.js';
+import { optionalNic, optionalPhone, optionalText } from '../../utils/validation.js';
 import { writeAudit } from '../../utils/audit.js';
 import { binRecord } from '../../utils/recycleBin.js';
 import { adminApproval } from '../../utils/changeGuard.js';
+import { FREE_ADVANCE_WHERE, FREE_AMOUNT_SQL } from '../customer-payments/customer-payments.service.js';
 
 const router = Router();
 
 const customerSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(150),
-  phone: optionalText(30),
-  nic: optionalText(20),
+  phone: optionalPhone,
+  nic: optionalNic,
   address: optionalText(255),
   credit_limit: z.coerce.number().min(0, 'Cannot be negative').max(1e12).default(0),
   opening_balance: z.coerce.number().min(-1e12).max(1e12).default(0),
@@ -35,12 +36,15 @@ const CUSTOMER_SELECT = `
           WHERE s.customer_id = c.id AND s.status = 'completed' AND s.balance > 0 AND s.due_date < CURDATE()) AS overdue,
          (SELECT COUNT(*) FROM customer_payments p WHERE p.customer_id = c.id) AS payment_count,
          -- Advance the next bill can use: money received but not yet put on any bill.
-         (SELECT COALESCE(SUM(p.amount - COALESCE((SELECT SUM(a.amount) FROM customer_payment_allocations a WHERE a.payment_id = p.id), 0)), 0)
-          FROM customer_payments p WHERE p.customer_id = c.id AND p.status = 'active' AND (p.repair_id IS NULL OR EXISTS (SELECT 1 FROM repair_orders ro WHERE ro.id = p.repair_id AND ro.status = 'cancelled'))) AS advance_available
+         (SELECT COALESCE(SUM(${FREE_AMOUNT_SQL('p')}), 0)
+          FROM customer_payments p WHERE p.customer_id = c.id AND ${FREE_ADVANCE_WHERE('p')}) AS advance_available,
+         -- Money kept on the customer's open advance orders (items set aside for them).
+         (SELECT COALESCE(SUM(p.amount), 0) FROM customer_payments p JOIN advance_orders ao ON ao.id = p.advance_order_id
+          WHERE p.customer_id = c.id AND p.status = 'active' AND ao.status = 'active') AS advance_on_orders
   FROM customers c JOIN v_customer_balances b ON b.customer_id = c.id`;
 
 function toCustomer(row) {
-  return { ...row, balance: Number(row.balance), overdue: Number(row.overdue), advance_available: Number(row.advance_available) };
+  return { ...row, balance: Number(row.balance), overdue: Number(row.overdue), advance_available: Number(row.advance_available), advance_on_orders: Number(row.advance_on_orders) };
 }
 
 export async function findCustomer(db, id) {
@@ -87,8 +91,20 @@ router.get('/:id/statement', requirePermission('customers.view', 'customer_payme
      UNION ALL
      SELECT 'payment', p.id, p.receipt_no, p.payment_date, -p.amount, p.created_at
      FROM customer_payments p WHERE p.customer_id = ? AND p.status = 'active'
+     UNION ALL
+     SELECT 'return', r.id, r.return_no, r.return_date, -r.total, r.created_at
+     FROM sales_returns r WHERE r.customer_id = ? AND r.status = 'active'
+     UNION ALL
+     SELECT 'refund', r.id, r.return_no, r.return_date, r.refund_amount, r.created_at
+     FROM sales_returns r WHERE r.customer_id = ? AND r.status = 'active' AND r.refund_amount > 0
+     UNION ALL
+     SELECT 'advance_refund', o.id, o.order_no, o.cancel_date, o.refund_amount, o.updated_at
+     FROM advance_orders o WHERE o.customer_id = ? AND o.status = 'cancelled' AND o.refund_amount > 0
+     UNION ALL
+     SELECT 'advance_kept', o.id, o.order_no, o.cancel_date, o.deduction, o.updated_at
+     FROM advance_orders o WHERE o.customer_id = ? AND o.status = 'cancelled' AND o.deduction > 0
      ORDER BY date, created_at`,
-    [customer.id, customer.id, customer.id],
+    [customer.id, customer.id, customer.id, customer.id, customer.id, customer.id, customer.id],
   );
   let running = Number(customer.opening_balance);
   const entries = rows.map((r) => {

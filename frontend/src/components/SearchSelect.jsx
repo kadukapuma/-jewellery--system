@@ -73,12 +73,13 @@ export default function SearchSelect({
         disabled={disabled}
         onClick={openPopup}
         onKeyDown={(e) => {
+          if (e.key === 'Enter' && shown) return; // already chosen: Enter goes to the next field
           if (['Enter', ' ', 'ArrowDown'].includes(e.key)) { e.preventDefault(); openPopup(); }
         }}
         slotProps={{
           ...slotProps,
           inputLabel: { ...(shown ? { shrink: true } : {}), ...slotProps?.inputLabel },
-          htmlInput: { readOnly: true, style: { cursor: disabled ? 'default' : 'pointer' }, ...slotProps?.htmlInput },
+          htmlInput: { readOnly: true, 'data-picker': true, style: { cursor: disabled ? 'default' : 'pointer' }, ...slotProps?.htmlInput },
           input: {
             sx: { cursor: disabled ? 'default' : 'pointer' },
             endAdornment: <InputAdornment position="end"><ArrowDropDownIcon color={disabled ? 'disabled' : 'action'} /></InputAdornment>,
