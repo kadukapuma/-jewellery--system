@@ -20,19 +20,9 @@ import { formatDate, formatDateTime, formatMoney } from '../../utils/format';
 import { formatWeight } from '../../utils/pricing';
 import { METHOD_LABELS, PAYMENT_STATUS } from '../../utils/payments';
 import RecordActions from '../../components/RecordActions';
+import PreprintedInvoice from './PreprintedInvoice';
 import ReceivePaymentDialog from './ReceivePaymentDialog';
 import { ForceLight } from '../../ColorMode';
-
-// Only the bill is printed: everything else on the page is hidden while printing.
-const PRINT_CSS = `
-  @media print {
-    @page { size: A5 portrait; margin: 8mm; }
-    body * { visibility: hidden !important; }
-    #invoice, #invoice * { visibility: visible !important; }
-    #invoice { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none !important; border: none !important; padding: 0 !important; }
-    .no-print { display: none !important; }
-  }
-`;
 
 // correcting: "Correct bill" - cancel, then open the same items at the counter to make the right bill.
 function CancelSaleDialog({ sale, correcting, onClose, onDone }) {
@@ -96,8 +86,7 @@ export default function InvoicePage() {
 
   return (
     <>
-      <style>{PRINT_CSS}</style>
-      <Box className="no-print" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2, alignItems: 'center' }}>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 2, alignItems: 'center' }}>
         <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/sales')}>All bills</Button>
         <Box sx={{ flexGrow: 1 }} />
         {can('sales.create') && <Button startIcon={<AddShoppingCartIcon />} onClick={() => navigate('/pos')}>New sale</Button>}
@@ -132,24 +121,21 @@ export default function InvoicePage() {
       </Box>
 
       {justCreated && (
-        <Alert severity="success" className="no-print" sx={{ mb: 2 }}>
+        <Alert severity="success" sx={{ mb: 2 }}>
           Bill saved.{location.state?.change ? ` Give change: ${formatMoney(location.state.change)}.` : ''}
         </Alert>
       )}
-      {cancelled && <Alert severity="warning" className="no-print" sx={{ mb: 2 }}>This bill was cancelled.</Alert>}
+      {cancelled && <Alert severity="warning" sx={{ mb: 2 }}>This bill was cancelled.</Alert>}
 
-      <ForceLight id="invoice" sx={{ maxWidth: 820, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: '#e5e5e5', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 2 }}>
-          <Box>
-            <Typography sx={{ fontSize: 22, fontWeight: 700 }}>{shop.shop_name}</Typography>
-            {shop.shop_address && <Typography variant="body2">{shop.shop_address}</Typography>}
-            {shop.shop_phone && <Typography variant="body2">Tel: {shop.shop_phone}</Typography>}
-          </Box>
-          <Box sx={{ textAlign: 'right' }}>
-            <Typography sx={{ fontSize: 18, fontWeight: 700 }}>{cancelled ? 'CANCELLED BILL' : 'INVOICE'}</Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>{sale.invoice_no}</Typography>
-            <Typography variant="body2">{formatDateTime(sale.sale_date)}</Typography>
-          </Box>
+      <PreprintedInvoice sale={sale} />
+
+      {/* For staff: what the paper form has no room for. Not printed. */}
+      <ForceLight sx={{ maxWidth: 820, mx: 'auto', mt: 2.5, bgcolor: '#fff', border: '1px solid', borderColor: '#e5e5e5', borderRadius: '20px', p: { xs: 2, md: 4 }, color: '#000' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+          <Typography sx={{ fontSize: 18, fontWeight: 700 }}>Bill details</Typography>
+          <Chip size="small" variant="outlined" label={cancelled ? 'Cancelled' : status.label} color={cancelled ? 'default' : status.color} />
+          <Box sx={{ flexGrow: 1 }} />
+          <Typography variant="caption" color="text.secondary">Not printed</Typography>
         </Box>
 
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap', mb: 2, py: 1.5, borderTop: '1px solid #ddd', borderBottom: '1px solid #ddd' }}>
@@ -157,7 +143,10 @@ export default function InvoicePage() {
             <Typography variant="caption" color="text.secondary">Customer</Typography>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>{sale.customer_name || 'Walk-in customer'}</Typography>
             {sale.customer_phone && <Typography variant="body2">{sale.customer_phone}</Typography>}
-            {sale.customer_address && <Typography variant="body2">{sale.customer_address}</Typography>}
+          </Box>
+          <Box>
+            <Typography variant="caption" color="text.secondary">Saved</Typography>
+            <Typography variant="body2">{formatDateTime(sale.sale_date)}</Typography>
           </Box>
           {sale.salesman_name && (
             <Box>
@@ -294,7 +283,7 @@ export default function InvoicePage() {
             <Typography variant="caption" color="text.secondary">Instalments</Typography>
             <Table size="small" sx={{ '& td, & th': { px: 0.75, py: 0.5 } }}>
               <TableHead>
-                <TableRow><TableCell>#</TableCell><TableCell>Due</TableCell><TableCell align="right">Amount</TableCell><TableCell align="right">Paid</TableCell><TableCell className="no-print">Status</TableCell></TableRow>
+                <TableRow><TableCell>#</TableCell><TableCell>Due</TableCell><TableCell align="right">Amount</TableCell><TableCell align="right">Paid</TableCell><TableCell>Status</TableCell></TableRow>
               </TableHead>
               <TableBody>
                 {sale.instalment_plan.schedule.map((r) => (
@@ -303,7 +292,7 @@ export default function InvoicePage() {
                     <TableCell>{formatDate(r.due_date)}</TableCell>
                     <TableCell align="right">{formatMoney(r.amount_due)}</TableCell>
                     <TableCell align="right">{Number(r.amount_paid) ? formatMoney(r.amount_paid) : '—'}</TableCell>
-                    <TableCell className="no-print">
+                    <TableCell>
                       <Chip size="small" variant="outlined" label={r.is_overdue ? 'Overdue' : r.status === 'paid' ? 'Paid' : r.status === 'partial' ? 'Part paid' : 'Due'}
                         color={r.is_overdue ? 'error' : r.status === 'paid' ? 'success' : r.status === 'partial' ? 'warning' : 'default'} />
                     </TableCell>
@@ -318,10 +307,7 @@ export default function InvoicePage() {
           <Typography variant="caption">{shop.invoice_footer}</Typography>
           <Typography variant="caption">Served by {sale.created_by_name}</Typography>
         </Box>
-        {sale.notes && <Typography variant="caption" className="no-print" sx={{ display: 'block', mt: 1 }}>Notes: {sale.notes}</Typography>}
-        <Box className="no-print" sx={{ mt: 1 }}>
-          <Chip size="small" variant="outlined" label={cancelled ? 'Cancelled' : status.label} color={cancelled ? 'default' : status.color} />
-        </Box>
+        {sale.notes && <Typography variant="caption" sx={{ display: 'block', mt: 1 }}>Notes: {sale.notes}</Typography>}
       </ForceLight>
 
       {paying && <ReceivePaymentDialog sale={sale} onClose={() => setPaying(false)} onSaved={() => { setPaying(false); load(); }} />}

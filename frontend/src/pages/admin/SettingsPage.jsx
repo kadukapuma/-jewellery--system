@@ -71,7 +71,7 @@ export default function SettingsPage() {
                 <Grid size={{ xs: 12, sm: 6 }}>{field('shop_name', 'Shop name', { required: true })}</Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>{field('shop_phone', 'Phone')}</Grid>
                 <Grid size={{ xs: 12 }}>{field('shop_address', 'Address')}</Grid>
-                <Grid size={{ xs: 12 }}>{field('invoice_footer', 'Bill footer', { helperText: 'Printed at the bottom of every bill' })}</Grid>
+                <Grid size={{ xs: 12 }}>{field('invoice_footer', 'Bill footer', { helperText: 'Shown at the bottom of the bill on screen; not printed on the pre-printed form' })}</Grid>
               </Grid>
             </SectionCard>
           </Grid>
